@@ -237,9 +237,13 @@ class TestModelRouter:
         assert get_model_alias("embedding") == ModelAlias.EMBEDDING
 
     def test_unknown_task_defaults_to_small(self):
-        from app.services.ai.model_router import ModelAlias, get_model_alias
+        import pytest
 
-        assert get_model_alias("nonexistent_task_xyz") == ModelAlias.SMALL
+        from app.core.errors import AIConfigError
+        from app.services.ai.model_router import get_model_alias
+
+        with pytest.raises(AIConfigError):
+            get_model_alias("nonexistent_task_xyz")
 
     def test_get_model_id_returns_string(self):
         from app.services.ai.model_router import get_model_id

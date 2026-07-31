@@ -14,6 +14,7 @@ from __future__ import annotations
 from functools import lru_cache
 from typing import List
 
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -45,6 +46,60 @@ class Settings(BaseSettings):
     nvidia_large_model: str = "meta/llama-3.1-70b-instruct"
     nvidia_advanced_model: str = "nvidia/llama-3.3-nemotron-super-49b-v1.5"
     nvidia_embedding_model: str = "nvidia/nv-embed-v1"
+
+    # ── Generic AI Settings ───────────────────────────────────────────────────
+    ai_provider: str = "mock"
+    ai_base_url: str = ""
+    ai_api_key: str = ""
+    ai_request_timeout_sec: int = 15
+    ai_max_retries: int = 3
+    ai_backoff_factor: float = 2.0
+    ai_max_tokens_budget: int = 4096
+
+    @model_validator(mode="after")
+    def validate_ai_settings(self) -> Settings:
+        allowed_providers = {"nvidia", "mock", "openai_compatible"}
+        if self.ai_provider.lower() not in allowed_providers:
+            raise ValueError(f"AI_PROVIDER must be one of {allowed_providers}")
+
+        if not (1 <= self.ai_request_timeout_sec <= 60):
+            raise ValueError("AI_REQUEST_TIMEOUT_SEC must be between 1 and 60")
+
+        if not (0 <= self.ai_max_retries <= 5):
+            raise ValueError("AI_MAX_RETRIES must be between 0 and 5")
+
+        if not (1.0 <= self.ai_backoff_factor <= 5.0):
+            raise ValueError("AI_BACKOFF_FACTOR must be between 1.0 and 5.0")
+
+        if not (512 <= self.ai_max_tokens_budget <= 16384):
+            raise ValueError("AI_MAX_TOKENS_BUDGET must be between 512 and 16384")
+
+        if self.ai_provider.lower() == "nvidia":
+            if not self.nvidia_api_key or self.nvidia_api_key.strip() == "":
+                raise ValueError(
+                    "NVIDIA_API_KEY must not be empty when AI_PROVIDER is 'nvidia'"
+                )
+            if any(
+                p in self.nvidia_api_key.lower()
+                for p in ["placeholder", "your-key-here"]
+            ):
+                raise ValueError(
+                    "NVIDIA_API_KEY must not be a placeholder value when AI_PROVIDER is 'nvidia'"
+                )
+
+        if self.ai_provider.lower() == "openai_compatible":
+            if not self.ai_api_key or self.ai_api_key.strip() == "":
+                raise ValueError(
+                    "AI_API_KEY must not be empty when AI_PROVIDER is 'openai_compatible'"
+                )
+            if any(
+                p in self.ai_api_key.lower() for p in ["placeholder", "your-key-here"]
+            ):
+                raise ValueError(
+                    "AI_API_KEY must not be a placeholder value when AI_PROVIDER is 'openai_compatible'"
+                )
+
+        return self
 
     # ── CORS ──────────────────────────────────────────────────────────────────
     # Comma-separated list parsed into a Python list

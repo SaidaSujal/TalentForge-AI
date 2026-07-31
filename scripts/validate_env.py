@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import os
 import sys
-from typing import List, Tuple
+from typing import List
 
 # Load .env file if it exists
 try:
@@ -29,15 +29,6 @@ except ImportError:
 
 # ─── Required Variables ───────────────────────────────────────────────────────
 
-REQUIRED_VARS: List[Tuple[str, str]] = [
-    ("APP_NAME", "Application name"),
-    ("APP_ENV", "Application environment (development/staging/production)"),
-    ("SECRET_KEY", "Secret key for cryptographic operations"),
-    ("DATABASE_URL", "Neon PostgreSQL connection URL"),
-    ("NVIDIA_API_KEY", "NVIDIA NIM API key"),
-    ("ALLOWED_ORIGINS", "Comma-separated CORS allowed origins"),
-]
-
 # Values that indicate the variable is still a placeholder
 PLACEHOLDER_VALUES: frozenset[str] = frozenset(
     {
@@ -45,6 +36,7 @@ PLACEHOLDER_VALUES: frozenset[str] = frozenset(
         "changeme",
         "your-secret-key",
         "nvapi-your-key-here",
+        "your-key-here",
         "postgresql+psycopg://USER:PASSWORD@HOST/DBNAME?sslmode=require",
         "",
     }
@@ -63,7 +55,30 @@ def check_env() -> bool:
     print("TalentForge AI — Environment Validation")
     print("=" * 60)
 
-    for var_name, description in REQUIRED_VARS:
+    # Determine AI provider
+    ai_provider = os.environ.get("AI_PROVIDER", "mock").lower()
+
+    # Core variables required in all configurations
+    required_vars = [
+        ("APP_NAME", "Application name"),
+        ("APP_ENV", "Application environment (development/staging/production)"),
+        ("SECRET_KEY", "Secret key for cryptographic operations"),
+        ("DATABASE_URL", "Neon PostgreSQL connection URL"),
+        ("ALLOWED_ORIGINS", "Comma-separated CORS allowed origins"),
+        ("AI_PROVIDER", "AI Provider to load (mock/nvidia/openai_compatible)"),
+    ]
+
+    # Provider-specific checks
+    if ai_provider == "nvidia":
+        required_vars.append(("NVIDIA_API_KEY", "NVIDIA NIM API key"))
+    elif ai_provider == "openai_compatible":
+        required_vars.append(("AI_API_KEY", "Generic AI API Key"))
+        required_vars.append(("AI_BASE_URL", "Generic AI Base URL"))
+    elif ai_provider == "mock":
+        # Log that NIM key is optional in mock mode
+        print("  ℹ AI_PROVIDER is 'mock' — NVIDIA_API_KEY and AI_API_KEY are optional")
+
+    for var_name, description in required_vars:
         value = os.environ.get(var_name, "")
         if not value:
             errors.append(f"  ✗ {var_name} — MISSING ({description})")
@@ -81,6 +96,10 @@ def check_env() -> bool:
             else:
                 display = value
             print(f"  ✓ {var_name} = {display}")
+
+    # Log dynamic validation size
+    global REQUIRED_VARS_COUNT
+    REQUIRED_VARS_COUNT = len(required_vars)
 
     # Warn about development-only settings
     app_env = os.environ.get("APP_ENV", "development")
@@ -115,7 +134,7 @@ def check_env() -> bool:
         )
         return False
 
-    print(f"✓ All {len(REQUIRED_VARS)} environment variable checks passed.")
+    print(f"✓ All {REQUIRED_VARS_COUNT} environment variable checks passed.")
     return True
 
 

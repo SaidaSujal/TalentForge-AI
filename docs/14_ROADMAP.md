@@ -129,7 +129,7 @@ Build scalable SaaS architecture before any feature.
 - Database schema
 - Demo dataset
 
-**Status:** Completed ✅ — 2026-07-12 | Report: [phase_2_database_foundation_report.md](file:///Users/sujal/TalentForge%20AI/docs/phase_reports/phase_2_database_multi_tenant_foundation/phase_2_database_foundation_report.md)
+**Status:** Completed ✅ — 2026-07-12 | Report: [phase_2_database_foundation_report.md](phase_reports/phase_2_database_multi_tenant_foundation/phase_2_database_foundation_report.md)
 
 ---
 
@@ -158,7 +158,7 @@ Create reusable AI infrastructure.
 - AI routing
 - AI cache
 
-**Status:** Pending
+**Status:** Completed ✅ — 2026-07-28 | Report: [phase_3_final_report.md](phase_reports/phase_3_ai_infrastructure/phase_3_final_report.md)
 
 ---
 

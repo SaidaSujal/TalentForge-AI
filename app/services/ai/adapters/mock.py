@@ -1,0 +1,244 @@
+"""
+TalentForge AI — Mock AI Client Adapter (Subphase 3.2)
+======================================================
+Deterministic local mock client used in testing and CI environments.
+Guarantees zero network overhead.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import time
+from typing import Any, List, Optional
+
+from app.core.errors import (
+    AIAuthError,
+    AIConfigError,
+    AIRateLimitError,
+    AIResponseError,
+    AIServiceError,
+    AITimeoutError,
+)
+from app.services.ai.contracts import (
+    AICompletionResponse,
+    AIEmbeddingResponse,
+    BaseAIClient,
+    ProviderConfig,
+)
+
+
+class MockAIClient(BaseAIClient):
+    """
+    Deterministic Mock AI Client for offline development and test execution.
+    """
+
+    def __init__(self, config: ProviderConfig) -> None:
+        self.config = config
+
+    async def generate_completion(
+        self,
+        model_id: str,
+        prompt: str,
+        system_prompt: Optional[str] = None,
+        max_tokens: Optional[int] = None,
+        temperature: float = 0.7,
+        json_mode: bool = False,
+        **kwargs: Any,
+    ) -> AICompletionResponse:
+        """
+        Generates a deterministic completion response based on prompt contents.
+        """
+        start_time = time.perf_counter()
+
+        # Check for error/timeout commands in the prompt
+        lower_prompt = prompt.lower()
+        if "timeout" in lower_prompt:
+            raise AITimeoutError("Mock AI client execution timed out.")
+        if "auth" in lower_prompt or "unauthorized" in lower_prompt:
+            raise AIAuthError("Mock AI client authentication failed.")
+        if "rate_limit" in lower_prompt or "rate limit" in lower_prompt:
+            raise AIRateLimitError("Mock AI client rate limit exceeded.")
+        if "malformed" in lower_prompt or "invalid" in lower_prompt:
+            raise AIResponseError("Mock AI client returned invalid response format.")
+        if "config" in lower_prompt:
+            raise AIConfigError("Mock AI client configuration error.")
+        if "fail" in lower_prompt or "error" in lower_prompt:
+            raise AIServiceError("Mock AI client encountered an error.")
+
+        # Determine output text
+        if "ping" in lower_prompt:
+            text = "PONG"
+        elif json_mode or "json" in lower_prompt:
+            if (
+                "job_description" in lower_prompt
+                or "jd_generation" in lower_prompt
+                or "job_title" in lower_prompt
+                or "job title" in lower_prompt
+                or "ats-friendly" in lower_prompt
+            ):
+                text = json.dumps(
+                    {
+                        "title": "Senior Software Engineer",
+                        "department": "Engineering",
+                        "summary": "Build high performance distributed services.",
+                        "responsibilities": [
+                            "Design clean APIs",
+                            "Maintain unit test coverage",
+                        ],
+                        "requirements": ["Python 3.14", "FastAPI", "PostgreSQL"],
+                    }
+                )
+            elif "resume" in lower_prompt or "scoring" in lower_prompt:
+                text = json.dumps(
+                    {
+                        "score": 85.0,
+                        "matched_skills": ["Python", "FastAPI"],
+                        "missing_skills": [],
+                        "strengths": ["Strong backend experience"],
+                        "red_flags": [],
+                        "recommendation": "shortlist",
+                    }
+                )
+            elif "policy" in lower_prompt or "handbook" in lower_prompt:
+                text = json.dumps(
+                    {
+                        "answer": "Standard company policy allows flexible working hours.",
+                        "confidence_score": 0.95,
+                        "citations": ["Employee Handbook Sec 2"],
+                        "requires_hr_review": False,
+                    }
+                )
+            elif "performance" in lower_prompt or "review" in lower_prompt:
+                text = json.dumps(
+                    {
+                        "achievements": ["Exceeded annual targets"],
+                        "areas_for_improvement": ["Cross-team coordination"],
+                        "review_summary": "Overall outstanding performance.",
+                    }
+                )
+            elif "retention" in lower_prompt or "attrition" in lower_prompt:
+                text = json.dumps(
+                    {
+                        "risk_level": "Medium",
+                        "key_drivers": ["Market salary gap"],
+                        "retention_actions": ["Adjust compensation tier"],
+                    }
+                )
+            elif "learning" in lower_prompt or "course" in lower_prompt:
+                text = json.dumps(
+                    {
+                        "target_role": "Lead Architect",
+                        "suggested_courses": ["Distributed Systems"],
+                        "estimated_timeline_weeks": 8,
+                    }
+                )
+            elif "onboarding" in lower_prompt:
+                text = json.dumps(
+                    {
+                        "checklist_30_days": ["Complete HR orientation"],
+                        "checklist_60_days": ["Deliver first feature"],
+                        "checklist_90_days": ["Lead sprint planning"],
+                    }
+                )
+            elif "interview" in lower_prompt:
+                text = json.dumps(
+                    {
+                        "questions": [
+                            {
+                                "question": "Explain async I/O in Python",
+                                "target_skill": "Python",
+                                "evaluation_rubric": "Demonstrates event loop understanding",
+                            }
+                        ],
+                    }
+                )
+            elif "workforce" in lower_prompt or "trend" in lower_prompt:
+                text = json.dumps(
+                    {
+                        "key_trends": ["Increased remote productivity"],
+                        "areas_of_concern": ["Engineering turnover"],
+                        "strategic_recommendations": ["Expand retention incentives"],
+                    }
+                )
+            else:
+                text = json.dumps({"success": True, "message": "Mock JSON response"})
+        else:
+            text = f"Mock completion response for: {prompt[:30]}..."
+
+        # Calculate character-based token estimates
+        prompt_len = len(prompt) + (len(system_prompt) if system_prompt else 0)
+        prompt_tokens = max(1, prompt_len // 4)
+        completion_tokens = max(1, len(text) // 4)
+        total_tokens = prompt_tokens + completion_tokens
+
+        latency_ms = (time.perf_counter() - start_time) * 1000.0 + 1.0  # At least 1ms
+
+        return AICompletionResponse(
+            text=text,
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens,
+            total_tokens=total_tokens,
+            latency_ms=latency_ms,
+            model_id=model_id,
+            is_usage_estimated=True,
+        )
+
+    async def generate_embeddings(
+        self,
+        model_id: str,
+        text: str,
+        **kwargs: Any,
+    ) -> AIEmbeddingResponse:
+        """
+        Generates a deterministic vector embedding based on input text hash.
+        Supports dynamic expected dimension matching pgvector requirement.
+        """
+        start_time = time.perf_counter()
+
+        lower_text = text.lower()
+        if "timeout" in lower_text:
+            raise AITimeoutError("Mock AI client embedding execution timed out.")
+        if "auth" in lower_text or "unauthorized" in lower_text:
+            raise AIAuthError("Mock AI client embedding authentication failed.")
+        if "rate_limit" in lower_text or "rate limit" in lower_text:
+            raise AIRateLimitError("Mock AI client embedding rate limit exceeded.")
+        if "malformed" in lower_text or "invalid" in lower_text:
+            raise AIResponseError("Mock AI client embedding returned invalid format.")
+        if "config" in lower_text:
+            raise AIConfigError("Mock AI client embedding configuration error.")
+        if "fail" in lower_text or "error" in lower_text:
+            raise AIServiceError("Mock AI client embedding encountered an error.")
+
+        # Resolve expected dimension from metadata or fallback to 1024
+        expected_dim = self.config.capability_metadata.get(model_id, {}).get(
+            "embedding_dimensions", 1024
+        )
+
+        # Generate a deterministic list of expected_dim floats using SHA-256
+        hasher = hashlib.sha256(text.encode("utf-8"))
+        digest = hasher.digest()
+
+        embedding: List[float] = []
+        i = 0
+        while len(embedding) < expected_dim:
+            # Shift digest bytes based on index i to get variation
+            shifted = hashlib.sha256(digest + bytes([i])).digest()
+            for b in shifted:
+                # Convert byte to a float between -1.0 and 1.0
+                embedding.append((float(b) / 127.5) - 1.0)
+            i += 1
+
+        embedding = embedding[:expected_dim]
+
+        prompt_tokens = max(1, len(text) // 4)
+        latency_ms = (time.perf_counter() - start_time) * 1000.0 + 1.0
+
+        return AIEmbeddingResponse(
+            embedding=embedding,
+            prompt_tokens=prompt_tokens,
+            total_tokens=prompt_tokens,
+            latency_ms=latency_ms,
+            model_id=model_id,
+            is_usage_estimated=True,
+        )

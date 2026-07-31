@@ -165,6 +165,62 @@ class AIServiceError(TalentForgeError):
         )
 
 
+class AITimeoutError(AIServiceError):
+    """AI model call timed out."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message)
+        self.user_message = "The AI service request timed out. Please try again later."
+        self.status_code = status.HTTP_504_GATEWAY_TIMEOUT
+
+
+class AIAuthError(AIServiceError):
+    """Raised when authentication with the AI provider fails (e.g. 401, 403)."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message)
+        self.user_message = "AI service authentication failed. Please contact support."
+        self.status_code = status.HTTP_401_UNAUTHORIZED
+
+
+class AIRateLimitError(AIServiceError):
+    """Raised when the AI provider rate limit is exceeded (e.g. 429)."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message)
+        self.user_message = (
+            "Too many requests to the AI service. Please try again shortly."
+        )
+        self.status_code = status.HTTP_429_TOO_MANY_REQUESTS
+
+
+class AIResponseError(AIServiceError):
+    """Raised when the AI provider returns an invalid or malformed response."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message)
+        self.user_message = "Received an invalid response from the AI service."
+        self.status_code = status.HTTP_502_BAD_GATEWAY
+
+
+class AIConfigError(AIServiceError):
+    """Raised when there is an AI configuration or routing issue."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message)
+        self.user_message = "AI service configuration error."
+        self.status_code = status.HTTP_500_INTERNAL_SERVER_ERROR
+
+
+class UnsupportedModelCapabilityError(AIConfigError):
+    """Raised when a model does not support a requested capability."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message)
+        self.user_message = "AI model capability not supported."
+        self.status_code = status.HTTP_400_BAD_REQUEST
+
+
 class FileValidationError(TalentForgeError):
     """Uploaded file failed validation checks."""
 
@@ -209,6 +265,10 @@ class PromptInjectionError(TalentForgeError):
             user_message="Your input contains disallowed content. Please rephrase your request.",
             status_code=status.HTTP_400_BAD_REQUEST,
         )
+
+
+class PromptInjectionViolationError(PromptInjectionError):
+    """Raised when a potential prompt injection is detected in the input."""
 
 
 # ─── Response Helpers ─────────────────────────────────────────────────────────
