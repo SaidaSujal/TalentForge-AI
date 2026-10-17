@@ -165,42 +165,262 @@ class AIServiceError(TalentForgeError):
         )
 
 
-class AITimeoutError(AIServiceError):
-    """AI model call timed out."""
+class AIProviderError(AIServiceError):
+    """
+    Base class for all normalized AI provider errors.
+    Inherits from AIServiceError for backward compatibility with FastAPI exception handlers.
+    """
 
-    def __init__(self, message: str) -> None:
+    def __init__(
+        self,
+        message: str,
+        provider: str = "",
+        model_id: str = "",
+        status_code: int = status.HTTP_503_SERVICE_UNAVAILABLE,
+        user_message: str = "The AI service is temporarily unavailable. Please try again later.",
+        is_transient: bool = False,
+        details: Optional[Dict[str, Any]] = None,
+    ) -> None:
         super().__init__(message)
-        self.user_message = "The AI service request timed out. Please try again later."
-        self.status_code = status.HTTP_504_GATEWAY_TIMEOUT
+        self.provider = provider
+        self.model_id = model_id
+        self.status_code = status_code
+        self.user_message = user_message
+        self.is_transient = is_transient
+        self.details = details or {}
 
 
-class AIAuthError(AIServiceError):
-    """Raised when authentication with the AI provider fails (e.g. 401, 403)."""
+class AIAuthError(AIProviderError):
+    """401 Authentication Failure: Missing, invalid, or expired API key."""
 
-    def __init__(self, message: str) -> None:
-        super().__init__(message)
-        self.user_message = "AI service authentication failed. Please contact support."
-        self.status_code = status.HTTP_401_UNAUTHORIZED
-
-
-class AIRateLimitError(AIServiceError):
-    """Raised when the AI provider rate limit is exceeded (e.g. 429)."""
-
-    def __init__(self, message: str) -> None:
-        super().__init__(message)
-        self.user_message = (
-            "Too many requests to the AI service. Please try again shortly."
+    def __init__(
+        self,
+        message: str,
+        provider: str = "",
+        model_id: str = "",
+        details: Optional[Dict[str, Any]] = None,
+    ) -> None:
+        super().__init__(
+            message=message,
+            provider=provider,
+            model_id=model_id,
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            user_message="AI service authentication failed. Please check provider credentials.",
+            is_transient=False,
+            details=details,
         )
-        self.status_code = status.HTTP_429_TOO_MANY_REQUESTS
 
 
-class AIResponseError(AIServiceError):
-    """Raised when the AI provider returns an invalid or malformed response."""
+class AIEntitlementError(AIProviderError):
+    """403 / 404 NVCF: Account lacks authorization or provisioning for the model."""
 
-    def __init__(self, message: str) -> None:
-        super().__init__(message)
-        self.user_message = "Received an invalid response from the AI service."
-        self.status_code = status.HTTP_502_BAD_GATEWAY
+    def __init__(
+        self,
+        message: str,
+        provider: str = "",
+        model_id: str = "",
+        details: Optional[Dict[str, Any]] = None,
+    ) -> None:
+        super().__init__(
+            message=message,
+            provider=provider,
+            model_id=model_id,
+            status_code=status.HTTP_403_FORBIDDEN,
+            user_message="AI account lacks entitlement for the requested model or function.",
+            is_transient=False,
+            details=details,
+        )
+
+
+class AIModelUnavailableError(AIProviderError):
+    """404 / 410: Model deprecated, retired, or missing from provider catalog."""
+
+    def __init__(
+        self,
+        message: str,
+        provider: str = "",
+        model_id: str = "",
+        details: Optional[Dict[str, Any]] = None,
+    ) -> None:
+        super().__init__(
+            message=message,
+            provider=provider,
+            model_id=model_id,
+            status_code=status.HTTP_404_NOT_FOUND,
+            user_message="The configured AI model is unavailable or has been deprecated by the provider.",
+            is_transient=False,
+            details=details,
+        )
+
+
+class AIEndpointUnavailableError(AIProviderError):
+    """502: Provider endpoint unreachable (connection refused, DNS failure)."""
+
+    def __init__(
+        self,
+        message: str,
+        provider: str = "",
+        model_id: str = "",
+        details: Optional[Dict[str, Any]] = None,
+    ) -> None:
+        super().__init__(
+            message=message,
+            provider=provider,
+            model_id=model_id,
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            user_message="The AI provider endpoint is unreachable. Please verify network or provider status.",
+            is_transient=False,
+            details=details,
+        )
+
+
+class AIInvalidRequestError(AIProviderError):
+    """400 / 422: Invalid request parameters or prompt length exceeded."""
+
+    def __init__(
+        self,
+        message: str,
+        provider: str = "",
+        model_id: str = "",
+        details: Optional[Dict[str, Any]] = None,
+    ) -> None:
+        super().__init__(
+            message=message,
+            provider=provider,
+            model_id=model_id,
+            status_code=status.HTTP_400_BAD_REQUEST,
+            user_message="Invalid request sent to AI service. Please check parameters.",
+            is_transient=False,
+            details=details,
+        )
+
+
+class AIRateLimitError(AIProviderError):
+    """429: Too Many Requests (rate limit exceeded)."""
+
+    def __init__(
+        self,
+        message: str,
+        provider: str = "",
+        model_id: str = "",
+        retry_after: Optional[float] = None,
+        details: Optional[Dict[str, Any]] = None,
+    ) -> None:
+        super().__init__(
+            message=message,
+            provider=provider,
+            model_id=model_id,
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            user_message="Too many requests to AI service. Please try again shortly.",
+            is_transient=True,
+            details=details,
+        )
+        self.retry_after = retry_after
+
+
+class AIQuotaExhaustedError(AIProviderError):
+    """402 Payment Required or 429 Quota/Credits Depleted."""
+
+    def __init__(
+        self,
+        message: str,
+        provider: str = "",
+        model_id: str = "",
+        details: Optional[Dict[str, Any]] = None,
+    ) -> None:
+        super().__init__(
+            message=message,
+            provider=provider,
+            model_id=model_id,
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            user_message="AI provider quota or credits have been exhausted. Please contact administrator.",
+            is_transient=False,
+            details=details,
+        )
+
+
+class AITimeoutError(AIProviderError):
+    """504 / 408: AI model call timed out."""
+
+    def __init__(
+        self,
+        message: str,
+        provider: str = "",
+        model_id: str = "",
+        details: Optional[Dict[str, Any]] = None,
+    ) -> None:
+        super().__init__(
+            message=message,
+            provider=provider,
+            model_id=model_id,
+            status_code=status.HTTP_504_GATEWAY_TIMEOUT,
+            user_message="The AI service request timed out. Please try again later.",
+            is_transient=True,
+            details=details,
+        )
+
+
+class AITransientUpstreamError(AIProviderError):
+    """500 / 502 / 503: Upstream transient errors."""
+
+    def __init__(
+        self,
+        message: str,
+        provider: str = "",
+        model_id: str = "",
+        status_code: int = status.HTTP_503_SERVICE_UNAVAILABLE,
+        details: Optional[Dict[str, Any]] = None,
+    ) -> None:
+        super().__init__(
+            message=message,
+            provider=provider,
+            model_id=model_id,
+            status_code=status_code,
+            user_message="The AI service encountered a temporary error. Please try again.",
+            is_transient=True,
+            details=details,
+        )
+
+
+class AIResponseError(AIProviderError):
+    """502: AI provider returned invalid or malformed response."""
+
+    def __init__(
+        self,
+        message: str,
+        provider: str = "",
+        model_id: str = "",
+        details: Optional[Dict[str, Any]] = None,
+    ) -> None:
+        super().__init__(
+            message=message,
+            provider=provider,
+            model_id=model_id,
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            user_message="Received an invalid response from the AI service.",
+            is_transient=False,
+            details=details,
+        )
+
+
+class AIDimensionMismatchError(AIResponseError):
+    """Vector dimension does not match 1024 pgvector schema."""
+
+    def __init__(
+        self,
+        expected: int,
+        got: int,
+        provider: str = "",
+        model_id: str = "",
+    ) -> None:
+        super().__init__(
+            message=f"Embedding dimension mismatch: expected {expected}, got {got}.",
+            provider=provider,
+            model_id=model_id,
+            details={"expected_dimensions": expected, "actual_dimensions": got},
+        )
+        self.expected = expected
+        self.got = got
 
 
 class AIConfigError(AIServiceError):

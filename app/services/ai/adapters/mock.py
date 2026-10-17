@@ -25,6 +25,7 @@ from app.services.ai.contracts import (
     AIEmbeddingResponse,
     BaseAIClient,
     ProviderConfig,
+    ProviderStatus,
 )
 
 
@@ -35,6 +36,27 @@ class MockAIClient(BaseAIClient):
 
     def __init__(self, config: ProviderConfig) -> None:
         self.config = config
+        self._is_available: bool = True
+
+    def set_available(self, available: bool) -> None:
+        """Dynamically toggle mock provider availability for testing."""
+        self._is_available = available
+
+    async def check_availability(self) -> ProviderStatus:
+        """Return operational availability status of mock client."""
+        if not self._is_available:
+            return ProviderStatus(
+                is_available=False,
+                provider_name=self.config.provider_name,
+                status_code=503,
+                status_message="Mock provider marked unavailable.",
+            )
+        return ProviderStatus(
+            is_available=True,
+            provider_name=self.config.provider_name,
+            status_code=200,
+            status_message="OK",
+        )
 
     async def generate_completion(
         self,
@@ -50,6 +72,9 @@ class MockAIClient(BaseAIClient):
         Generates a deterministic completion response based on prompt contents.
         """
         start_time = time.perf_counter()
+
+        if not self._is_available:
+            raise AIServiceError("Mock AI provider is currently marked unavailable.")
 
         # Check for error/timeout commands in the prompt
         lower_prompt = prompt.lower()
@@ -182,6 +207,7 @@ class MockAIClient(BaseAIClient):
             latency_ms=latency_ms,
             model_id=model_id,
             is_usage_estimated=True,
+            provider_name=self.config.provider_name,
         )
 
     async def generate_embeddings(
@@ -195,6 +221,9 @@ class MockAIClient(BaseAIClient):
         Supports dynamic expected dimension matching pgvector requirement.
         """
         start_time = time.perf_counter()
+
+        if not self._is_available:
+            raise AIServiceError("Mock AI provider is currently marked unavailable.")
 
         lower_text = text.lower()
         if "timeout" in lower_text:
@@ -211,8 +240,11 @@ class MockAIClient(BaseAIClient):
             raise AIServiceError("Mock AI client embedding encountered an error.")
 
         # Resolve expected dimension from metadata or fallback to 1024
-        expected_dim = self.config.capability_metadata.get(model_id, {}).get(
-            "embedding_dimensions", 1024
+        expected_dim = int(
+            kwargs.get("dimensions")
+            or self.config.capability_metadata.get(model_id, {}).get(
+                "embedding_dimensions", 1024
+            )
         )
 
         # Generate a deterministic list of expected_dim floats using SHA-256
@@ -241,4 +273,5 @@ class MockAIClient(BaseAIClient):
             latency_ms=latency_ms,
             model_id=model_id,
             is_usage_estimated=True,
+            provider_name=self.config.provider_name,
         )

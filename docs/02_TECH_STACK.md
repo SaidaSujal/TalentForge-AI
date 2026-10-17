@@ -15,15 +15,15 @@ Use FastAPI only. Do not use Flask or Streamlit.
 Use Pydantic v2 for request validation.  
 Use SQLAlchemy 2.x for database access.  
 Use Alembic for migrations.
-## AI Models
-Small tasks: `meta/llama-3.1-8b-instruct`  
-Complex HR reasoning: `meta/llama-3.1-70b-instruct`  
-Advanced admin reasoning: `nvidia/llama-3.3-nemotron-super-49b-v1.5`  
-Embeddings: `nvidia/nv-embed-v1`
+## AI Models (Four Distinct Roles)
+Small tasks: `meta/llama-3.2-11b-vision-instruct`
+Complex HR reasoning: `openai/gpt-oss-20b`
+Advanced admin reasoning: `nvidia/nemotron-3-super-120b-a12b`
+Embeddings: `nvidia/nemotron-3-embed-1b` (2048-dim, Alembic revision 0008)
 ## RAG
-Use NVIDIA embeddings to embed policy chunks.  
-Store vectors in PostgreSQL pgvector.  
-Retrieve top relevant chunks only.  
+Use NVIDIA embeddings (`nvidia/nemotron-3-embed-1b`, 2048-dim) to embed policy chunks.
+Store vectors in PostgreSQL pgvector (`halfvec(2048)` HNSW index).
+Retrieve top relevant chunks only.
 Never send full documents to LLM.
 ## Security Libraries
 Use python-dotenv for environment variables.  

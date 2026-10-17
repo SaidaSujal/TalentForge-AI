@@ -27,7 +27,12 @@ from app.db.models.performance_review import (
     PerformanceReview,
     ReviewStatus,
 )
-from app.db.models.policy_chunk import PolicyChunk
+from app.db.models.policy_chunk import (
+    DEFAULT_EMBEDDING_DIMENSION,
+    LEGACY_EMBEDDING_DIMENSION,
+    SUPPORTED_EMBEDDING_DIMENSIONS,
+    PolicyChunk,
+)
 from app.db.models.policy_document import PolicyDocument, PolicyDocumentStatus
 from app.db.models.resume import Resume
 from app.db.models.retention_strategy import RetentionStrategy, RetentionStrategyStatus
@@ -35,6 +40,9 @@ from app.db.models.training_record import TrainingRecord, TrainingStatus
 from app.db.models.user import User
 
 __all__ = [
+    "DEFAULT_EMBEDDING_DIMENSION",
+    "LEGACY_EMBEDDING_DIMENSION",
+    "SUPPORTED_EMBEDDING_DIMENSIONS",
     "Company",
     "User",
     "AppSettings",

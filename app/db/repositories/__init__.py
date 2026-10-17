@@ -11,6 +11,10 @@ from app.db.repositories.base import BaseRepository, TenantRepository
 from app.db.repositories.candidate import CandidateRepository
 from app.db.repositories.employee import EmployeeRepository
 from app.db.repositories.export_job import ExportJobRepository
+from app.db.repositories.policy import (
+    PolicyChunkRepository,
+    PolicyDocumentRepository,
+)
 from app.db.repositories.user import UserRepository
 
 __all__ = [
@@ -23,4 +27,6 @@ __all__ = [
     "AICacheRepository",
     "AIHistoryRepository",
     "ExportJobRepository",
+    "PolicyDocumentRepository",
+    "PolicyChunkRepository",
 ]

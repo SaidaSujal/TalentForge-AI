@@ -22,11 +22,23 @@ services:
         value: "10"
       - key: CACHE_TTL_HOURS
         value: "24"
+      - key: AI_PROVIDER
+        value: nvidia
+      - key: AI_SMALL_MODEL
+        value: meta/llama-3.2-11b-vision-instruct
+      - key: AI_LARGE_MODEL
+        value: openai/gpt-oss-20b
+      - key: AI_ADVANCED_MODEL
+        value: nvidia/nemotron-3-super-120b-a12b
+      - key: AI_EMBEDDING_MODEL
+        value: nvidia/nemotron-3-embed-1b
+      - key: AI_EMBEDDING_DIMENSIONS
+        value: "2048"
       - key: NVIDIA_SMALL_MODEL
-        value: meta/llama-3.1-8b-instruct
+        value: meta/llama-3.2-11b-vision-instruct
       - key: NVIDIA_LARGE_MODEL
-        value: meta/llama-3.1-70b-instruct
+        value: openai/gpt-oss-20b
       - key: NVIDIA_ADVANCED_MODEL
-        value: nvidia/llama-3.3-nemotron-super-49b-v1.5
+        value: nvidia/nemotron-3-super-120b-a12b
       - key: NVIDIA_EMBEDDING_MODEL
-        value: nvidia/nv-embed-v1
+        value: nvidia/nemotron-3-embed-1b

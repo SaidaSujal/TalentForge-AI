@@ -448,7 +448,7 @@ def test_migration_lifecycle():
     res_down = subprocess.run(downgrade_cmd, capture_output=True, text=True, env=env)
     assert res_down.returncode == 0, f"Downgrade failed: {res_down.stderr}"
 
-    # 2. Upgrade back to head (0004)
+    # 2. Upgrade back to baseline head
     upgrade_cmd = [sys.executable, "-m", "alembic", "upgrade", "head"]
     res_up = subprocess.run(upgrade_cmd, capture_output=True, text=True, env=env)
     assert res_up.returncode == 0, f"Upgrade failed: {res_up.stderr}"

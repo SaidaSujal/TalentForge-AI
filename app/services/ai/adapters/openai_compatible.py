@@ -1,8 +1,11 @@
 """
-TalentForge AI — OpenAI-Compatible AI Client Adapter (Subphase 3.2)
+TalentForge AI — OpenAI-Compatible AI Client Adapter (Subphase 4.8)
 ====================================================================
-Integrates with OpenAI-compatible endpoints (like NVIDIA NIM) using httpx.
-Includes retries with exponential backoffs and custom exception mapping.
+Integrates with OpenAI-compatible endpoints (OpenAI, Groq, Together, Mistral,
+OpenRouter, Ollama, vLLM, and NVIDIA NIM) using httpx.
+Includes retries with exponential backoffs for transient errors only.
+Enforces normalized errors, zero retry on non-transient status codes (401, 403, 404, 409, 410),
+and strict 1024-dimension pgvector contract verification.
 """
 
 from __future__ import annotations
@@ -20,48 +23,29 @@ from tenacity import (
     wait_exponential,
 )
 
-from app.core.errors import (
-    AIAuthError,
-    AIRateLimitError,
-    AIResponseError,
-    AIServiceError,
-    AITimeoutError,
-)
+from app.core.errors import AIServiceError
 from app.services.ai.contracts import (
     AICompletionResponse,
     AIEmbeddingResponse,
     BaseAIClient,
     ProviderConfig,
+    ProviderStatus,
+)
+from app.services.ai.errors import (
+    AIDimensionMismatchError,
+    AIResponseError,
+    is_transient_error,
+    normalize_provider_error,
 )
 
 logger = logging.getLogger(__name__)
 
 
-def is_transient_error(exception: Exception) -> bool:
-    """
-    Predicate to determine if an HTTP exception is transient and retry-safe.
-    Retryable: timeouts, network connection drops, HTTP 408 (timeout),
-    HTTP 429 (rate-limit), and all HTTP 5xx codes.
-    Non-retryable: HTTP 400, 401, 403, 404, etc.
-    """
-    if isinstance(exception, httpx.TimeoutException):
-        return True
-    if isinstance(
-        exception,
-        (httpx.NetworkError, httpx.ConnectError, httpx.ReadError, httpx.WriteError),
-    ):
-        return True
-    if isinstance(exception, httpx.HTTPStatusError):
-        status_code = exception.response.status_code
-        if status_code in (408, 429) or (500 <= status_code < 600):
-            return True
-    return False
-
-
 class OpenAICompatibleAdapter(BaseAIClient):
     """
     Adapter for connecting to OpenAI-compatible AI API services.
-    Supports robust retry protocols, logging boundaries, and timeout checks.
+    Supports robust retry protocols, logging boundaries, timeout checks,
+    and standardized error normalization.
     """
 
     def __init__(
@@ -92,6 +76,42 @@ class OpenAICompatibleAdapter(BaseAIClient):
     async def __aexit__(self, exc_type: Any, exc_val: Any, exc_tb: Any) -> None:
         await self.close()
 
+    async def check_availability(self) -> ProviderStatus:
+        """
+        Probe provider endpoint availability using /models endpoint.
+        Returns ProviderStatus without raising unhandled exceptions.
+        """
+        url = f"{self.config.base_url.rstrip('/')}/models"
+        headers = {
+            "Authorization": f"Bearer {self.config.api_key}",
+        }
+        try:
+            response = await self.client.get(url, headers=headers, timeout=5.0)
+            if response.status_code == 200:
+                return ProviderStatus(
+                    is_available=True,
+                    provider_name=self.config.provider_name,
+                    status_code=200,
+                    status_message="Provider endpoint reachable and authenticated.",
+                )
+            else:
+                return ProviderStatus(
+                    is_available=False,
+                    provider_name=self.config.provider_name,
+                    status_code=response.status_code,
+                    status_message=f"Provider endpoint returned HTTP {response.status_code}.",
+                    details={"response_snippet": response.text[:200]},
+                )
+        except Exception as exc:
+            norm_err = normalize_provider_error(exc, provider=self.config.provider_name)
+            return ProviderStatus(
+                is_available=False,
+                provider_name=self.config.provider_name,
+                status_code=norm_err.status_code,
+                status_message=f"Provider unreachable: {type(norm_err).__name__}",
+                details={"error": str(exc)},
+            )
+
     async def generate_completion(
         self,
         model_id: str,
@@ -104,7 +124,7 @@ class OpenAICompatibleAdapter(BaseAIClient):
     ) -> AICompletionResponse:
         """
         Executes completions via the provider's /chat/completions endpoint.
-        Uses tenacity for dynamic retries with exponential backoffs.
+        Uses tenacity for dynamic retries strictly on transient errors.
         """
         if not model_id or not prompt:
             raise AIServiceError(
@@ -156,55 +176,52 @@ class OpenAICompatibleAdapter(BaseAIClient):
                         response_json = response.json()
                     except (json.JSONDecodeError, ValueError) as e:
                         raise AIResponseError(
-                            "AI provider returned invalid JSON format."
+                            "AI provider returned invalid JSON format.",
+                            provider=self.config.provider_name,
+                            model_id=model_id,
                         ) from e
-        except httpx.TimeoutException as e:
-            logger.error("AI client completion call timed out", exc_info=True)
-            raise AITimeoutError(f"AI client request timed out: {str(e)}") from e
-        except httpx.HTTPStatusError as e:
+        except Exception as exc:
+            norm_err = normalize_provider_error(
+                exc, provider=self.config.provider_name, model_id=model_id
+            )
             logger.error(
-                "AI client completion HTTP status error: status=%d",
-                e.response.status_code,
+                "AI completion call failed (%s): %s",
+                type(norm_err).__name__,
+                norm_err.message,
                 exc_info=True,
             )
-            # Map specific status codes
-            if e.response.status_code in (401, 403):
-                raise AIAuthError(f"AI service authentication failed: {str(e)}") from e
-            if e.response.status_code == 429:
-                raise AIRateLimitError(
-                    f"AI service rate limit exceeded (429): {str(e)}"
-                ) from e
-            raise AIServiceError(
-                f"AI service returned HTTP error {e.response.status_code}: {str(e)}"
-            ) from e
-        except (httpx.RequestError, httpx.NetworkError) as e:
-            logger.error(
-                "AI client completion network / connection error", exc_info=True
-            )
-            raise AIServiceError(f"AI service connection failed: {str(e)}") from e
-        except (AIServiceError, AITimeoutError):
-            raise
-        except Exception as e:
-            logger.error("Unexpected error in AI completion generation", exc_info=True)
-            raise AIServiceError(
-                f"AI service encountered an unexpected error: {str(e)}"
-            ) from e
+            raise norm_err from exc
 
         latency_ms = (time.perf_counter() - start_time) * 1000.0
 
         # Parse response safely
         try:
             choices = response_json["choices"]
-            completion_text = choices[0]["message"]["content"]
-            if completion_text is None or not isinstance(completion_text, str):
-                raise AIResponseError("AI provider returned empty or null content.")
+            msg = choices[0]["message"]
+            completion_text = msg.get("content")
+            if (
+                completion_text is None or not isinstance(completion_text, str)
+            ) and msg.get("reasoning_content"):
+                completion_text = str(msg["reasoning_content"])
+            if (
+                completion_text is None
+                or not isinstance(completion_text, str)
+                or not completion_text.strip()
+            ):
+                raise AIResponseError(
+                    "AI provider returned empty or null content.",
+                    provider=self.config.provider_name,
+                    model_id=model_id,
+                )
         except (KeyError, IndexError, TypeError) as e:
             logger.error(
                 "Failed to parse completion choices structure from response",
                 exc_info=True,
             )
             raise AIResponseError(
-                "Invalid response structure from AI completion service."
+                "Invalid response structure from AI completion service.",
+                provider=self.config.provider_name,
+                model_id=model_id,
             ) from e
 
         # Extract token counts or fall back to character-based estimates
@@ -245,6 +262,8 @@ class OpenAICompatibleAdapter(BaseAIClient):
             latency_ms=latency_ms,
             model_id=model_id,
             is_usage_estimated=is_usage_estimated,
+            provider_name=self.config.provider_name,
+            metadata={"status_code": 200},
         )
 
     async def generate_embeddings(
@@ -255,7 +274,8 @@ class OpenAICompatibleAdapter(BaseAIClient):
     ) -> AIEmbeddingResponse:
         """
         Executes embeddings via the provider's /embeddings endpoint.
-        Uses tenacity for dynamic retries with exponential backoffs.
+        Uses tenacity for dynamic retries strictly on transient errors.
+        Enforces 1024-dimension pgvector contract.
         """
         if not model_id or not text:
             raise AIServiceError(
@@ -268,10 +288,35 @@ class OpenAICompatibleAdapter(BaseAIClient):
             "Content-Type": "application/json",
         }
 
-        payload = {
+        # Resolve expected dimension from kwargs, metadata, or fallback to 1024
+        expected_dim = int(
+            kwargs.get("dimensions")
+            or self.config.capability_metadata.get(model_id, {}).get(
+                "embedding_dimensions", 1024
+            )
+        )
+
+        payload: Dict[str, Any] = {
             "model": model_id,
             "input": text,
         }
+
+        # Include dimensions parameter if explicitly requested or supported by variable-dimension models
+        if "dimensions" in kwargs and kwargs["dimensions"] is not None:
+            payload["dimensions"] = int(kwargs["dimensions"])
+        elif any(k in model_id.lower() for k in ("text-embedding-3",)) and expected_dim:
+            payload["dimensions"] = expected_dim
+
+        # Include input_type parameter for models requiring query/passage specification
+        if "input_type" in kwargs and kwargs["input_type"] is not None:
+            payload["input_type"] = kwargs["input_type"]
+        elif any(k in model_id.lower() for k in ("nvidia", "nemotron", "nv-embed")):
+            payload["input_type"] = "query"
+
+        # Pass any additional supported provider parameters safely
+        for extra_key in ("encoding_format", "truncate"):
+            if extra_key in kwargs and kwargs[extra_key] is not None:
+                payload[extra_key] = kwargs[extra_key]
 
         max_retries = int(self.config.retry_policy.get("max_retries", 3))
         backoff_factor = float(self.config.retry_policy.get("backoff_factor", 2.0))
@@ -295,38 +340,21 @@ class OpenAICompatibleAdapter(BaseAIClient):
                         response_json = response.json()
                     except (json.JSONDecodeError, ValueError) as e:
                         raise AIResponseError(
-                            "AI provider returned invalid JSON format."
+                            "AI provider returned invalid JSON format.",
+                            provider=self.config.provider_name,
+                            model_id=model_id,
                         ) from e
-        except httpx.TimeoutException as e:
-            logger.error("AI client embedding call timed out", exc_info=True)
-            raise AITimeoutError(f"AI client request timed out: {str(e)}") from e
-        except httpx.HTTPStatusError as e:
+        except Exception as exc:
+            norm_err = normalize_provider_error(
+                exc, provider=self.config.provider_name, model_id=model_id
+            )
             logger.error(
-                "AI client embedding HTTP status error: status=%d",
-                e.response.status_code,
+                "AI embedding call failed (%s): %s",
+                type(norm_err).__name__,
+                norm_err.message,
                 exc_info=True,
             )
-            if e.response.status_code in (401, 403):
-                raise AIAuthError(f"AI service authentication failed: {str(e)}") from e
-            if e.response.status_code == 429:
-                raise AIRateLimitError(
-                    f"AI service rate limit exceeded (429): {str(e)}"
-                ) from e
-            raise AIServiceError(
-                f"AI service returned HTTP error {e.response.status_code}: {str(e)}"
-            ) from e
-        except (httpx.RequestError, httpx.NetworkError) as e:
-            logger.error(
-                "AI client embedding network / connection error", exc_info=True
-            )
-            raise AIServiceError(f"AI service connection failed: {str(e)}") from e
-        except (AIServiceError, AITimeoutError):
-            raise
-        except Exception as e:
-            logger.error("Unexpected error in AI embedding generation", exc_info=True)
-            raise AIServiceError(
-                f"AI service encountered an unexpected error: {str(e)}"
-            ) from e
+            raise norm_err from exc
 
         latency_ms = (time.perf_counter() - start_time) * 1000.0
 
@@ -339,28 +367,38 @@ class OpenAICompatibleAdapter(BaseAIClient):
                 "Failed to parse embedding data structure from response", exc_info=True
             )
             raise AIResponseError(
-                "Invalid response structure from AI embedding service."
+                "Invalid response structure from AI embedding service.",
+                provider=self.config.provider_name,
+                model_id=model_id,
             ) from e
 
         # Validate embedding details
         if not isinstance(embedding, list):
             raise AIResponseError(
-                "Invalid embedding format: embedding data is not a list."
+                "Invalid embedding format: embedding data is not a list.",
+                provider=self.config.provider_name,
+                model_id=model_id,
             )
         if len(embedding) == 0:
-            raise AIResponseError("Invalid embedding format: embedding list is empty.")
+            raise AIResponseError(
+                "Invalid embedding format: embedding list is empty.",
+                provider=self.config.provider_name,
+                model_id=model_id,
+            )
         if not all(isinstance(v, (int, float)) for v in embedding):
             raise AIResponseError(
-                "Invalid embedding format: non-numeric vector entries."
+                "Invalid embedding format: non-numeric vector entries.",
+                provider=self.config.provider_name,
+                model_id=model_id,
             )
 
-        # Check dimension length
-        expected_dim = self.config.capability_metadata.get(model_id, {}).get(
-            "embedding_dimensions", 1024
-        )
+        # Check dimension length strictly against pgvector 1024 contract
         if len(embedding) != expected_dim:
-            raise AIResponseError(
-                f"Embedding dimension mismatch: expected {expected_dim}, got {len(embedding)}"
+            raise AIDimensionMismatchError(
+                expected=expected_dim,
+                got=len(embedding),
+                provider=self.config.provider_name,
+                model_id=model_id,
             )
 
         # Extract token counts
@@ -396,4 +434,6 @@ class OpenAICompatibleAdapter(BaseAIClient):
             latency_ms=latency_ms,
             model_id=model_id,
             is_usage_estimated=is_usage_estimated,
+            provider_name=self.config.provider_name,
+            metadata={"status_code": 200},
         )

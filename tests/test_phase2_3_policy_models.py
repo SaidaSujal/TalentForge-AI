@@ -88,7 +88,7 @@ class TestPolicyModels:
         db_session.add(doc)
         await db_session.flush()
 
-        mock_embedding = [0.1] * 1024  # 1024-dimension float array
+        mock_embedding = [0.1] * getattr(settings, "ai_embedding_dimensions", 2048)
         chunk = PolicyChunk(
             company_id=company.id,
             document_id=doc.id,
@@ -121,7 +121,9 @@ class TestPolicyModels:
             "parent_section": "Travel Expenses",
             "word_count": 12,
         }
-        assert len(db_chunk.embedding) == 1024
+        assert len(db_chunk.embedding) == getattr(
+            settings, "ai_embedding_dimensions", 2048
+        )
         assert abs(db_chunk.embedding[0] - 0.1) < 1e-6
 
     async def test_wrong_vector_dimension_rejection(self, db_session: AsyncSession):
@@ -272,7 +274,7 @@ class TestPolicyModels:
             document_id=doc.id,
             chunk_index=0,
             content="First segment content",
-            embedding=[0.05] * 1024,
+            embedding=[0.05] * getattr(settings, "ai_embedding_dimensions", 2048),
         )
         db_session.add(chunk1)
         await db_session.flush()
@@ -283,7 +285,7 @@ class TestPolicyModels:
             document_id=doc.id,
             chunk_index=0,
             content="Duplicate index segment content",
-            embedding=[0.05] * 1024,
+            embedding=[0.05] * getattr(settings, "ai_embedding_dimensions", 2048),
         )
         async with db_session.begin_nested():
             db_session.add(chunk2)
@@ -313,7 +315,7 @@ class TestPolicyModels:
             document_id=doc.id,
             chunk_index=0,
             content="Dental plans overview...",
-            embedding=[0.2] * 1024,
+            embedding=[0.2] * getattr(settings, "ai_embedding_dimensions", 2048),
         )
         db_session.add(chunk)
         await db_session.flush()
@@ -424,7 +426,7 @@ def test_migration_lifecycle():
     res_down = subprocess.run(downgrade_cmd, capture_output=True, text=True, env=env)
     assert res_down.returncode == 0, f"Downgrade failed: {res_down.stderr}"
 
-    # 2. Upgrade back to head (0005)
+    # 2. Upgrade back to baseline head
     upgrade_cmd = [sys.executable, "-m", "alembic", "upgrade", "head"]
     res_up = subprocess.run(upgrade_cmd, capture_output=True, text=True, env=env)
     assert res_up.returncode == 0, f"Upgrade failed: {res_up.stderr}"

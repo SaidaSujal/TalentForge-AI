@@ -40,6 +40,7 @@ from app.core.logging_config import configure_logging
 from app.core.rate_limiter import limiter
 from app.core.security import SecurityHeadersMiddleware, get_cors_kwargs
 from app.routes import health as health_router
+from app.routes import policy_rag as policy_rag_router
 
 # ─── Lifespan ─────────────────────────────────────────────────────────────────
 
@@ -126,7 +127,8 @@ def create_app() -> FastAPI:
     # Phase 2+ routers will be mounted here:
     # app.include_router(employees_router, prefix="/api/v1/employees", tags=["Employees"])
     # app.include_router(candidates_router, prefix="/api/v1/candidates", tags=["Candidates"])
-    # app.include_router(policies_router, prefix="/api/v1/policies", tags=["Policies"])
+    # Policy RAG endpoints — Phase 4
+    app.include_router(policy_rag_router.router, prefix="/api/v1/policies")
     # app.include_router(chatbot_router, prefix="/api/v1/chatbot", tags=["Chatbot"])
     # app.include_router(jobs_router, prefix="/api/v1/jobs", tags=["Jobs"])
     # app.include_router(onboarding_router, prefix="/api/v1/onboarding", tags=["Onboarding"])

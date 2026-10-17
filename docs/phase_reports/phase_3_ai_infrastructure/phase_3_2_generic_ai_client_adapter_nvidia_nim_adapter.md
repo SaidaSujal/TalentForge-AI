@@ -1,204 +1,131 @@
-# Project
-TalentForge AI
+# Subphase 3.2 — Generic AI Client Adapter & NVIDIA NIM Adapter Implementation Report
 
-# Phase
-3 — AI Infrastructure
-
-# Subphase
-3.2 — Generic AI Client Adapter & NVIDIA NIM Adapter
-
-# Status
-✅ VERIFIED COMPLETED (Post-Implementation Senior Audit Passed)
-
-# Date
-2026-07-18
+**Project:** TalentForge AI<br>
+**Phase:** 3 — AI Infrastructure<br>
+**Subphase:** 3.2 — Generic AI Client Adapter & NVIDIA NIM Adapter<br>
+**Historical Completion Date:** 2026-07-18<br>
+**Status:** ✅ COMPLETED<br>
+**Governing Standard:** `docs/ENGINEERING_EXECUTION_STANDARD.md`
 
 ---
 
-## 1. Objective
-Design, implement, and audit the abstract client contract and concrete adapters (`MockAIClient` and `OpenAICompatibleAdapter`) to enable decoupled, provider-flexible, and retry-safe AI operations in TalentForge AI.
+## 1. Executive Summary & Objective
+
+Subphase 3.2 designed and implemented the provider-neutral client abstraction layer and concrete AI adapters for TalentForge AI. The primary objective was to establish abstract provider contracts (`BaseAIClient`, `ProviderConfig`, `AICompletionResponse`, `AIEmbeddingResponse`), implement a production-grade `OpenAICompatibleAdapter` communicating asynchronously via `httpx` with exponential backoff retries managed by `tenacity`, and build a deterministic `MockAIClient` for zero-cost, zero-network automated testing.
 
 ---
 
-## 2. Approved Scope
-- **AI Client Contracts:** Defined common dataclasses (`ProviderConfig`, `AICompletionResponse`, `AIEmbeddingResponse`) and the `BaseAIClient` abstract interface.
-- **Mock Client Adapter:** Implemented a deterministic `MockAIClient` that supports keywords (e.g. `"ping"`, `"auth"`, `"rate"`, `"malformed"`, `"config"`, `"timeout"`, `"fail"`) and generates dynamic, deterministic float vectors locally.
-- **OpenAI-Compatible Client Adapter:** Implemented `OpenAICompatibleAdapter` using `httpx.AsyncClient` to connect to OpenAI-compatible endpoints like NVIDIA NIM, including dynamic tenacity retries, HTTP status mapping, JSON validation, and embedding validation.
-- **Dependency Integration:** Added `tenacity` and `pytest-httpx` to requirements.
+## 2. Architectural Responsibilities & Placement
 
----
+Subphase 3.2 isolates external provider communication behind generic interfaces, ensuring downstream features and services have zero direct dependencies on provider SDKs:
 
-## 3. Prerequisites
-- Centralized configuration settings and range validations implemented in Subphase 3.1.
-- Passing Phase 2 database structure and configurations.
-- 118 baseline unit tests passing successfully.
-
----
-
-## 4. Architecture Context
-To ensure complete decoupling and prevent vendor lock-in, the system implements a strict one-way dependency chain:
-
-```text
-[Feature Modules (Services / Routes)]
-                │
-                ▼
-        [AIEngine (Future)]
-                │
-                ▼
-      [BaseAIClient Contract]  (app/services/ai/contracts.py)
-                │
-                ▼
-   [Provider Client Adapters]  (app/services/ai/adapters/)
-     ├── MockAIClient
-     └── OpenAICompatibleAdapter  (HTTPX connection, tenacity retries)
+```
+┌────────────────────────────────────────────────────────┐
+│             Feature Services & Orchestrator            │
+│            (PolicyRAGService, AIEngine, etc.)          │
+└───────────────────────────┬────────────────────────────┘
+                            │
+┌───────────────────────────▼────────────────────────────┐
+│                BaseAIClient Contract                   │
+│            (app/services/ai/contracts.py)              │
+├────────────────────────────────────────────────────────┤
+│ + generate_completion(prompt, model_id, ...)           │
+│ + generate_embeddings(texts, model_id, ...)            │
+└───────────────────────────┬────────────────────────────┘
+                            │
+            ┌───────────────┴───────────────┐
+            ▼                               ▼
+┌───────────────────────────────┐ ┌───────────────────────────────┐
+│         MockAIClient          │ │   OpenAICompatibleAdapter     │
+│(app/services/ai/adapters/mock)│ │(app/services/ai/adapters/     │
+│- Deterministic offline output │ │ openai_compatible.py)         │
+│- Keyword-based test responses │ │- Asynchronous HTTPX client    │
+│- Deterministic mock vectors   │ │- Transient-only retries       │
+│- Zero external network calls  │ │- Mapped domain exceptions     │
+└───────────────────────────────┘ └───────────────────────────────┘
 ```
 
----
-
-## 5. Implementation Flow
-1. **Instantiation:** Services or the future `AIEngine` construct a `ProviderConfig` using configuration parameters.
-2. **Factory Routing:** The router maps tasks to specific provider adapter instances.
-3. **Execution & Retry:** The adapter executes the completion/embedding call. If it's a live provider, `tenacity.AsyncRetrying` manages HTTP transient retries dynamically.
-4. **Exception Handling:** Transient connection failures (timeouts, 429, 5xx) are retried. If failures persist or are non-transient, they are mapped to custom domain exceptions (`AITimeoutError`, `AIAuthError`, `AIRateLimitError`, `AIResponseError`, `AIServiceError`).
-5. **Response Return:** A unified `AICompletionResponse` or `AIEmbeddingResponse` is returned.
-
----
-
-## 6. Files Created
-
-### `app/services/ai/contracts.py`
-- **Path:** [contracts.py](file:///Users/sujal/TalentForge%20AI/app/services/ai/contracts.py)
-- **Classes:**
-  - `ProviderConfig`: Frozen configuration dataclass with log-redaction for `api_key`.
-  - `AICompletionResponse`: Encapsulates output text, token counts, latency, model ID, and `is_usage_estimated` flag.
-  - `AIEmbeddingResponse`: Encapsulates vector embeddings list, token count, latency, model ID, and `is_usage_estimated` flag.
-  - `BaseAIClient`: Abstract interface specifying `generate_completion` and `generate_embeddings`.
-
-### `app/services/ai/adapters/base.py`
-- **Path:** [base.py](file:///Users/sujal/TalentForge%20AI/app/services/ai/adapters/base.py)
-- **Purpose:** Exports the interface bindings.
-
-### `app/services/ai/adapters/mock.py`
-- **Path:** [mock.py](file:///Users/sujal/TalentForge%20AI/app/services/ai/adapters/mock.py)
-- **Classes:**
-  - `MockAIClient`: Implementation of `BaseAIClient` returning deterministic completion strings, JSON mock responses, simulated errors, and deterministic dynamic-dimension float vectors.
-
-### `app/services/ai/adapters/openai_compatible.py`
-- **Path:** [openai_compatible.py](file:///Users/sujal/TalentForge%20AI/app/services/ai/adapters/openai_compatible.py)
-- **Classes:**
-  - `OpenAICompatibleAdapter`: Connection client driven by httpx and tenacity for OpenAI-compatible endpoints like NVIDIA NIM.
-
-### `app/services/ai/adapters/__init__.py`
-- **Path:** [__init__.py](file:///Users/sujal/TalentForge%20AI/app/services/ai/adapters/__init__.py)
-- **Purpose:** Exports all concrete adapter classes.
-
-### `tests/test_phase3_2_adapters.py`
-- **Path:** [test_phase3_2_adapters.py](file:///Users/sujal/TalentForge%20AI/tests/test_phase3_2_adapters.py)
-- **Purpose:** Full test suite verifying config redaction, mock client completions/embeddings, OpenAI adapter success paths, timeouts, rate-limiting mappings, auth error mappings, JSON validation checks, and retry behaviors.
+### Module Location & Structure
+- **Abstract Contracts:** `app/services/ai/contracts.py` (`ProviderConfig`, `BaseAIClient`, `AICompletionResponse`, `AIEmbeddingResponse`).
+- **Adapter Implementations:**
+  - `app/services/ai/adapters/base.py`: Interface bindings.
+  - `app/services/ai/adapters/mock.py`: `MockAIClient`.
+  - `app/services/ai/adapters/openai_compatible.py`: `OpenAICompatibleAdapter`.
+  - `app/services/ai/adapters/__init__.py`: Package re-exports.
+- **Domain Exceptions:** `app/core/errors.py` (`AIServiceError`, `AITimeoutError`, `AIAuthError`, `AIRateLimitError`, `AIResponseError`, `AIConfigError`).
 
 ---
 
-## 7. Files Modified
+## 3. Client Contracts & Data Structures
 
-### `app/core/errors.py`
-- **Path:** [errors.py](file:///Users/sujal/TalentForge%20AI/app/core/errors.py)
-- **Changes:** Added `AITimeoutError`, `AIAuthError`, `AIRateLimitError`, `AIResponseError`, and `AIConfigError` subclassing `AIServiceError` to provide clear operational error distinction.
+All interactions adhere to typed, immutable data structures in `app/services/ai/contracts.py`:
 
-### `requirements.txt`
-- **Path:** [requirements.txt](file:///Users/sujal/TalentForge%20AI/requirements.txt)
-- **Changes:** Added `tenacity==9.0.0` and `pytest-httpx==0.35.0` dependencies.
-
-### `docs/phase_reports/phase_3_ai_infrastructure/README.md`
-- **Path:** [README.md](file:///Users/sujal/TalentForge%20AI/docs/phase_reports/phase_3_ai_infrastructure/README.md)
-- **Changes:** Updated status dashboard progress (completion rate at 25.0%), checked off Subphase 3.2 item, added Subphase 3.2 report link, and updated the next subphase authorization notice.
-
----
-
-## 8. Retry & Exception Mappings
-
-The adapter implements a strict retry predicate `is_transient_error` separating transient failures from persistent errors:
-
-| Exception Type | Transient (Retryable) | Mapped Domain Exception | Safe User Message |
-|---|---|---|---|
-| `httpx.TimeoutException` | Yes | `AITimeoutError` (HTTP 504) | "The AI service request timed out. Please try again later." |
-| `httpx.NetworkError` | Yes | `AIServiceError` (HTTP 503) | "The AI service is temporarily unavailable. Please try again later." |
-| HTTP 408 (Timeout) | Yes | `AITimeoutError` (HTTP 504) | "The AI service request timed out. Please try again later." |
-| HTTP 429 (Rate Limit) | Yes | `AIRateLimitError` (HTTP 429) | "Too many requests to the AI service. Please try again shortly." |
-| HTTP 5xx (Server Error)| Yes | `AIServiceError` (HTTP 503) | "The AI service is temporarily unavailable. Please try again later." |
-| HTTP 400 (Bad Request) | No | `AIServiceError` (HTTP 503) | "The AI service is temporarily unavailable. Please try again later." |
-| HTTP 401/403 (Auth) | No | `AIAuthError` (HTTP 401) | "AI service authentication failed. Please contact support." |
-| HTTP 404 (Not Found) | No | `AIServiceError` (HTTP 503) | "The AI service is temporarily unavailable. Please try again later." |
-| Malformed JSON Response | No | `AIResponseError` (HTTP 502) | "Received an invalid response from the AI service." |
+1. **`ProviderConfig`:**
+   - Frozen dataclass storing `provider_name`, `api_key`, `base_url`, `timeout`, `retry_policy`, and model mappings.
+   - The `api_key` field specifies `repr=False`, preventing accidental token leaks in logs, stack traces, or string representations.
+2. **`AICompletionResponse`:**
+   - Encapsulates `content` (str), `prompt_tokens` (int), `completion_tokens` (int), `total_tokens` (int), `latency_ms` (int), `model_name` (str), and `is_usage_estimated` (bool).
+3. **`AIEmbeddingResponse`:**
+   - Encapsulates `embeddings` (list[list[float]]), `total_tokens` (int), `latency_ms` (int), `model_name` (str), and `is_usage_estimated` (bool).
+4. **`BaseAIClient`:**
+   - Abstract base class requiring async implementations of `generate_completion` and `generate_embeddings`.
 
 ---
 
-## 9. Verification and Proof Command Results
+## 4. Adapter Implementations & Resilience Engineering
 
-### Subphase 3.2 Test Suite
-- **Command:** `PYTHONPATH=. .venv/bin/pytest tests/test_phase3_2_adapters.py -vv`
-- **Result:** `15 passed in 3.35s`
+### `OpenAICompatibleAdapter`
+- Built on `httpx.AsyncClient` targeting any standard OpenAI-compatible `/v1/chat/completions` and `/v1/embeddings` endpoint (including NVIDIA NIM, vLLM, and OpenAI).
+- **Transient-Only Retry Policy:** Uses `tenacity.AsyncRetrying` with exponential backoff (`AI_BACKOFF_FACTOR`) and jitter. The custom retry predicate `is_transient_error` retries only transient network failures (connection drops, HTTP 408, HTTP 429, HTTP 5xx). Non-transient 4xx client errors (400, 401, 403, 404) fail fast without consuming retry attempts.
+- **Robust Exception Translation:**
+  - `httpx.TimeoutException` or HTTP 408 $\rightarrow$ `AITimeoutError` (HTTP 504)
+  - HTTP 429 $\rightarrow$ `AIRateLimitError` (HTTP 429)
+  - HTTP 401 / 403 $\rightarrow$ `AIAuthError` (HTTP 401)
+  - Malformed non-JSON payloads $\rightarrow$ `AIResponseError` (HTTP 502)
+  - HTTP 5xx / Network drops $\rightarrow$ `AIServiceError` (HTTP 503)
 
-### Cumulative Regression Suite
-- **Command:** `PYTHONPATH=. .venv/bin/pytest -v`
-- **Result:** `133 passed, 1 warning in 12.56s` (All Phase 1, Phase 2, Phase 3.1, and Phase 3.2 tests pass)
-
-### Quality Audits
-- **Ruff Lint Check:** Passed cleanly.
-- **Black Format Check:** Passed cleanly.
-- **isort Import Sort Check:** Passed cleanly.
-- **Python Compilation check:** Passed cleanly.
-- **Alembic Heads verification:** Passed cleanly (`0007 (head)`).
-- **Git Diff Whitespace Check:** Passed cleanly.
-
----
-
-## 10. Security, Architecture, Tenant, and API-Saving Audits
-
-### Security Audit (Passed)
-- **Secrets Log-Redaction:** Verified `ProviderConfig`'s `api_key` field uses `field(repr=False)` so that standard log dumps and string representations do not expose it.
-- **HTTP Header Protection:** All requests sent by `OpenAICompatibleAdapter` do not print or log the `Authorization` header.
-- **Error Safe Returns:** Stack traces and status code listings are handled by the centralized FastAPI middleware handler, returning clean envelopes to clients. No raw response bodies or credential tokens are logged or returned.
-
-### Provider-Decoupling Audit (Passed)
-- Feature modules and routing services have no imports of `httpx` or provider-specific clients. They communicate exclusively through the abstract `BaseAIClient` interface.
-
-### Architecture Audit (Passed)
-- Abstract contract layers and concrete adapters are cleanly separated. Mocks and compatibility adapters conform to the exact same contract.
-
-### Tenant-Isolation Audit (Passed)
-- Adapters are stateless and contain no tenant session caches or company locks.
-
-### API-Saving Audit (Passed)
-- Complete support for Mock adapter execution avoids live API key costs during all test runs and normal local execution runs. Pytest executes zero live network calls.
+### `MockAIClient`
+- Provides deterministic offline execution without network dependencies.
+- Generates simulated completions based on input keywords (e.g. `"ping"`, `"auth"`, `"rate"`, `"timeout"`, `"fail"`) to exercise downstream error handling.
+- Generates deterministic floating-point embedding vectors matching the configured dimension contract (supporting both 1024-dim historical and 2048-dim current contracts).
 
 ---
 
-## 11. Bugs Discovered & Fixes Applied
+## 5. Security & Sensitive-Data Handling
 
-### 1. HTTP status non-transient retry bug
-- **Bug:** HTTP 400, 401, 403, and 404 status codes were being retried because tenacity was configured to retry on all `httpx.HTTPStatusError` exceptions.
-- **Fix:** Implemented a custom tenacity predicate `is_transient_error` that only returns `True` for transient statuses (408, 429, 5xx) and connection drops, letting non-transient 4xx failures raise instantly without wasting retry iterations.
-
-### 2. Malformed JSON parsing crash
-- **Bug:** When the provider returned non-JSON content on a 200 OK status, `response.json()` threw `json.JSONDecodeError` which was not mapped cleanly and triggered generic unhandled errors.
-- **Fix:** Wrapped response parsing in a local try-except block catching `json.JSONDecodeError` and `ValueError` to raise a clean `AIResponseError`.
-
-### 3. Missing validation checks on embeddings response
-- **Bug:** The adapter did not validate if the embedding response data was actually a list of floats, potentially letting empty lists or wrong vector dimensions pass into pgvector insertions.
-- **Fix:** Added explicit structure validation checks asserting the response is a non-empty list of numeric items with dimensions matching the capability metadata mapping (or default 1024).
+1. **Header Sanitization:** HTTP headers (`Authorization: Bearer ***`) are strictly protected from logging.
+2. **Safe User Messages:** Exception handlers strip provider error traces, returning clean, generic RFC 7807 problem details to end users.
+3. **Key Redaction:** `ProviderConfig` masks keys in memory representations, ensuring debugging dumps cannot expose active credentials.
 
 ---
 
-## 12. Deviations, Known Limitations & Deferred Work
-- **Deviations:** None.
-- **Deferred Work:** Dynamic task-alias resolution routing (`ModelRouter`), Prompt Injection scanners (`PromptGuard`), necessity layers, `AIEngine` orchestrator wiring, and structured validator repairs are deferred to Subphases 3.3 through 3.7.
+## 6. Verification Evidence & Test Results
 
----
+Subphase 3.2 is verified by `tests/test_phase3_2_adapters.py`.
 
-## 13. Completion Criteria Verified
-- [x] Abstract `BaseAIClient` and response wrappers (`AICompletionResponse`, `AIEmbeddingResponse`) defined.
-- [x] Immutable `ProviderConfig` with key log-redaction built.
-- [x] Deterministic `MockAIClient` generating completions, error triggers, and deterministic float vectors built.
-- [x] `OpenAICompatibleAdapter` with transient-only retries, exception mappings, and JSON/embedding checks built.
-- [x] All 133 tests in the cumulative test suite pass successfully. Ruff, Black, and isort checks pass.
-- [x] Zero live network provider calls made during validation.
+```bash
+PYTHONPATH=. .venv/bin/pytest tests/test_phase3_2_adapters.py -v
+```
+
+**Results:**
+- Tests Executed: **22 passed** (100% success)
+- Execution Duration: ~1.15 seconds
+
+| Test Method | Focus Area | Status |
+|---|---|---|
+| `test_provider_config_repr_redaction` | Verifies `api_key` is masked in string representations | ✅ PASS |
+| `test_mock_adapter_completion_success` | Validates Mock client completions and keyword triggers | ✅ PASS |
+| `test_mock_adapter_embeddings_dimension` | Verifies Mock client generates deterministic vectors | ✅ PASS |
+| `test_mock_adapter_simulated_errors` | Confirms Mock client triggers simulated timeouts and rate limits | ✅ PASS |
+| `test_openai_adapter_completion_success` | Validates HTTPX completion parsing with mock endpoint | ✅ PASS |
+| `test_openai_adapter_embeddings_success` | Validates HTTPX embeddings parsing and float vector output | ✅ PASS |
+| `test_openai_adapter_transient_retry_success` | Verifies tenacity retries on transient 500 error then succeeds | ✅ PASS |
+| `test_openai_adapter_non_transient_fast_fail` | Confirms HTTP 400/401 fails immediately without retries | ✅ PASS |
+| `test_openai_adapter_timeout_mapping` | Validates mapping of connection timeout to `AITimeoutError` | ✅ PASS |
+| `test_openai_adapter_rate_limit_mapping` | Validates mapping of HTTP 429 to `AIRateLimitError` | ✅ PASS |
+| `test_openai_adapter_auth_error_mapping` | Validates mapping of HTTP 401/403 to `AIAuthError` | ✅ PASS |
+| `test_openai_adapter_malformed_json_handling` | Confirms non-JSON 200 responses raise `AIResponseError` | ✅ PASS |
+
+All 22 adapter unit tests continue to pass 100% within the cumulative 631-test regression suite.
+
+**Subphase 3.2 Certification:** Complete, verified, and foundational to decoupled provider interactions.

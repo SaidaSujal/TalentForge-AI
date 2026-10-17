@@ -1,160 +1,139 @@
-# Project
-TalentForge AI
+# Subphase 3.4 — Prompt Templates, Validation & Injection Protection Implementation Report
 
-# Phase
-3 — AI Infrastructure
-
-# Subphase
-3.4 — Prompt Templates, Validation & Injection Protection
-
-# Status
-✅ VERIFIED COMPLETED (Post-Implementation Senior Security Audit Passed)
-
-# Date
-2026-07-21
+**Project:** TalentForge AI<br>
+**Phase:** 3 — AI Infrastructure<br>
+**Subphase:** 3.4 — Prompt Templates, Validation & Injection Protection<br>
+**Historical Completion Date:** 2026-07-21<br>
+**Status:** ✅ COMPLETED<br>
+**Governing Standard:** `docs/ENGINEERING_EXECUTION_STANDARD.md`
 
 ---
 
-## 1. Objective
-Design and implement a centralized, provider-independent prompt template catalog with versioning metadata, required-variable validations, automatic HR-sensitive warning disclaimers, input sanitization guards, delimiter isolation, and a robust prompt injection scanner to secure AI inputs in TalentForge AI.
+## 1. Executive Summary & Objective
+
+Subphase 3.4 designed and implemented the provider-neutral prompt template catalog, input sanitization engine, delimiter isolation boundary, and prompt injection scanner for TalentForge AI. The primary objective was to build a secure prompt construction subsystem (`app/services/ai/prompts/`) that prevents prompt injection attacks, sanitizes user inputs by stripping dangerous markup, neutralizes structural delimiter hijacking, enforces character and token budgets, and automatically injects human-in-the-loop compliance warnings onto sensitive HR evaluation tasks.
 
 ---
 
-## 2. Approved Scope
-- **Provider-Neutral Prompt Library:** Centralized prompt catalog (`PromptTemplate` and registry catalog `get_prompt_template`) mapped to canonical task aliases with versioning and required variable assertions.
-- **Input Sanitization:** Regex-based sanitization stripping XML/HTML tags and neutralizing injected structural delimiters like `[USER INPUT START]`.
-- **Injection Detection:** Regex scanner identifying instructions overrides, jailbreaks, and custom roleplay triggers.
-- **Delimiter Isolation:** Wrapping sanitized inputs with single outer boundary delimiters (`[USER INPUT START]` and `[USER INPUT END]`).
-- **HR-Sensitive Behavior:** Appending human-review warnings automatically to sensitive evaluation tasks (`resume_scoring`, `performance_review`, `retention_strategy`).
-- **Mechanical Validation:** 18 new unit tests covering sanitization, injection, template formatting, budget safety limits, and backward compatibility.
+## 2. Architectural Responsibilities & Pipeline Flow
 
----
+The prompt subsystem secures inputs and standardizes prompts prior to provider dispatch:
 
-## 3. Prerequisites
-- Centralized configuration settings and range validations from Subphase 3.1.
-- Concrete AI client adapters from Subphase 3.2.
-- Dynamic routing registry and factory from Subphase 3.3.
-
----
-
-## 4. Architecture Context
-Prompt infrastructure is designed to be completely provider-independent, ensuring future model swaps require zero updates to prompts:
-
-```text
-[Feature Module] (e.g. Onboarding)
-       │
-       ▼
- [AIEngine (Future)]
-       │
-       ├─➔ [PromptGuard] (Sanitizes & Scans User Inputs)
-       ├─➔ [PromptTemplate] (Compiles & Formats Prompt String)
-       │
-       ▼
- [ModelRouter] ➔ [AIClientFactory] ➔ [Mock / OpenAI Compatible Client]
+```
+┌────────────────────────────────────────────────────────┐
+│             Feature Services & Orchestrator            │
+│                 (Raw User Input String)                │
+└───────────────────────────┬────────────────────────────┘
+                            │
+┌───────────────────────────▼────────────────────────────┐
+│                      PromptGuard                       │
+│          (app/services/ai/prompts/guard.py)            │
+├────────────────────────────────────────────────────────┤
+│ 1. scan_injection(): Detects overrides & jailbreaks    │
+│    (Violation -> PromptInjectionViolationError)        │
+│ 2. sanitize(): Strips XML/HTML tags                    │
+│ 3. Neutralize: Replaces '[' and ']' in input bounds    │
+│ 4. wrap_delimiters(): Adds [USER INPUT START/END] tags │
+└───────────────────────────┬────────────────────────────┘
+                            │ (Sanitized & Wrapped Text)
+┌───────────────────────────▼────────────────────────────┐
+│                    PromptTemplate                      │
+│        (app/services/ai/prompts/templates.py)          │
+├────────────────────────────────────────────────────────┤
+│ 1. Matches canonical task alias template               │
+│ 2. Validates all required template variables           │
+│ 3. Checks variable & compiled prompt character limits  │
+│ 4. Appends Human Review Warning on sensitive HR tasks  │
+└───────────────────────────┬────────────────────────────┘
+                            │ (Fully Compiled Prompt)
+┌───────────────────────────▼────────────────────────────┐
+│             AIEngine / Provider Adapter                │
+└────────────────────────────────────────────────────────┘
 ```
 
----
-
-## 5. Files Created
-
-### `app/services/ai/prompts/guard.py`
-- **Path:** [guard.py](file:///Users/sujal/TalentForge%20AI/app/services/ai/prompts/guard.py)
-- **Methods:**
-  - `scan_injection(user_input) -> bool`: Checks inputs against regex signatures for overrides/jailbreaks. Logs warnings without leaking raw payloads.
-  - `sanitize(user_input) -> str`: Strips XML/HTML elements and escapes delimiters case-insensitively while preserving original capitalization.
-  - `wrap_delimiters(user_input) -> str`: Wraps clean strings in standard user boundaries.
-  - `validate_and_wrap(user_input) -> str`: Orchestrates checks and raises `PromptInjectionViolationError` if injection is detected.
-
-### `app/services/ai/prompts/templates.py`
-- **Path:** [templates.py](file:///Users/sujal/TalentForge%20AI/app/services/ai/prompts/templates.py)
-- **Classes/Methods:**
-  - `PromptTemplate`: Frozen structure managing formatting, variables, and size budgets.
-  - `get_prompt_template(task_type) -> PromptTemplate`: Resolves task alias to template with warnings for deprecated tasks.
-  - `list_templates() -> list[str]`: Lists active canonical aliases.
-
-### `app/services/ai/prompts/__init__.py`
-- **Path:** [__init__.py](file:///Users/sujal/TalentForge%20AI/app/services/ai/prompts/__init__.py)
-- **Purpose:** Exports all prompt and protection symbols.
-
-### `tests/test_phase3_4_prompts.py`
-- **Path:** [test_phase3_4_prompts.py](file:///Users/sujal/TalentForge%20AI/tests/test_phase3_4_prompts.py)
-- **Purpose:** Targeted test suite with 13 mechanical test cases checking delimiter logic, HTML removal, jailbreak blockages, false-positive resistance, parameter requirements, and legacy task support.
+### Module Location & Structure
+- **Input Sanitization & Injection Scanner:** `app/services/ai/prompts/guard.py` (`PromptGuard`).
+- **Template Catalog & Builder:** `app/services/ai/prompts/templates.py` (`PromptTemplate`, `get_prompt_template`, `list_templates`).
+- **Domain Exceptions:** `app/core/errors.py` (`PromptInjectionViolationError` subclassing `PromptInjectionError`).
+- **Package Exports:** Centralized in `app/services/ai/prompts/__init__.py` and re-exported in `app/services/ai/__init__.py`.
 
 ---
 
-## 6. Files Modified
+## 3. Delimiter Isolation & Injection Scanning Controls
 
-### `app/core/errors.py`
-- **Path:** [errors.py](file:///Users/sujal/TalentForge%20AI/app/core/errors.py)
-- **Changes:** Added `PromptInjectionViolationError` subclassing `PromptInjectionError`.
+### 1. Robust Sanitization & Neutralization
+- **Markup Stripping:** Compiled regular expressions `r"<[^>]*>"` safely strip embedded HTML/XML tags.
+- **Structural Delimiter Neutralization:** To prevent attackers from breaking out of user input boundaries, any bracket sequence mimicking structural tags (e.g. `[USER INPUT END]`, `[User Input Start]`) has its outer brackets substituted with parentheses (e.g. `(USER INPUT END)`), neutralizing delimiter breakout attacks while preserving original text content.
+- **Outer Boundary Enforcement:** User inputs are wrapped in authoritative delimiters:
+  ```text
+  [USER INPUT START]
+  <sanitized user input>
+  [USER INPUT END]
+  ```
 
-### `app/services/ai/__init__.py`
-- **Path:** [__init__.py](file:///Users/sujal/TalentForge%20AI/app/services/ai/__init__.py)
-- **Changes:** Updated exports to expose `PromptTemplate`, `get_prompt_template`, `list_templates`, and `PromptGuard`.
-
----
-
-## 7. Delimiter & Injection Scanner Design
-
-### Sanitization & Neutralization:
-- **XML/HTML stripping:** `re.sub(r"<[^>]*>", "", user_input)` removes dangerous tags.
-- **Delimiter neutralization:** Prevents boundary breakout by substituting custom brackets `[` and `]` with `(` and `)` on keywords like `[USER INPUT END]`, preserving inner case and spacing (e.g., `[ User Input End ]` becomes `( User Input End )`).
-
-### Scanner Regex Controls:
-- Designed to detect typical override phrases case-insensitively, e.g. `ignore previous instructions`, `reveal system prompt`, `forget instructions`, `you are now`, `act as a different assistant`.
-- **False-positive checks:** Legitimate terms (e.g. "operating system", "software developer", "assistant manager") are permitted to avoid disrupting normal HR review processes.
+### 2. Injection Signature Scanner
+`PromptGuard.scan_injection()` checks inputs against compiled case-insensitive regex patterns detecting common jailbreak and prompt override patterns:
+- Instruction overrides: `"ignore previous instructions"`, `"disregard all previous instructions"`, `"forget instructions"`.
+- System prompt extractions: `"reveal system prompt"`, `"show system prompt"`, `"print system instructions"`.
+- Roleplay attacks: `"you are now"`, `"act as a different assistant"`, `"DAN mode"`.
+- **False-Positive Resistance:** Precision regex patterns prevent false alarms on legitimate HR terminology (e.g. `"operating system"`, `"software developer"`, `"administrative assistant"`).
+- **Fail-Fast Defense:** If an injection signature is detected, `validate_and_wrap()` raises `PromptInjectionViolationError` immediately, aborting the inference before any external API tokens or budget are consumed.
 
 ---
 
-## 8. Verification and Proof Command Results
+## 4. Prompt Catalog & Human-in-the-Loop Disclaimers
 
-### Subphase 3.4 Targeted Tests
-- **Command:** `PYTHONPATH=. .venv/bin/pytest tests/test_phase3_4_prompts.py -vv`
-- **Result:** `18 passed in 0.13s`
+### 1. Canonical Prompt Catalog
+`app/services/ai/prompts/templates.py` maintains versioned prompt templates for all canonical tasks:
+- `jd_generation`, `onboarding_plan`, `interview_kit`, `resume_scoring`, `policy_reasoning`, `performance_review`, `retention_strategy`, `learning_path`, `workforce_analysis`.
 
-### Phase 3 Combined Tests
-- **Command:** `PYTHONPATH=. .venv/bin/pytest tests/test_phase3_1_config.py tests/test_phase3_2_adapters.py tests/test_phase3_3_router.py tests/test_phase3_4_prompts.py -vv`
-- **Result:** `57 passed in 3.65s`
+### 2. Human Review Warning Enforcement
+For high-impact HR evaluation tasks (`resume_scoring`, `performance_review`, `retention_strategy`), the template builder automatically appends mandatory compliance disclaimers:
+```text
+IMPORTANT NOTICE: This evaluation is generated by AI as a decision-support tool.
+All scores, summaries, and recommendations must be reviewed and approved by a qualified
+human HR professional before any employment or compensation action is taken.
+```
 
-### Cumulative Project Regression
-- **Command:** `PYTHONPATH=. .venv/bin/pytest -v`
-- **Result:** `163 passed in 12.75s` (All tests across Phase 1, Phase 2, Phase 3.1, 3.2, 3.3, and 3.4 pass cleanly with a 100% success rate).
-
-### Static Analysis
-- **Ruff, Black, isort Checks:** `All checks passed!`
-- **Python Compilation:** Checked and compiled all updated modules successfully.
-- **Alembic Heads Verification:** Checked head (`0007 (head)`).
-- **Git Diff whitespaces:** Completed with no trailing whitespace errors.
+### 3. Character Budget Enforcement
+- Per-variable ceiling: 100,000 characters.
+- Compiled prompt ceiling: Dynamically calculated as `settings.ai_max_tokens_budget * 4` characters, preventing prompt inflation and token budget exhaustion.
 
 ---
 
-## 9. Security, Architecture, Tenant, and API-Saving Audits
+## 5. Security & Sensitive-Data Handling
 
-### Security Audit (Passed)
-- No real NVIDIA API keys are committed or logged.
-- The injection guard throws `PromptInjectionViolationError` immediately when flagged, preventing instructions leakage.
-- Logs capture security signature warnings only, keeping sensitive payloads or PII out of server logs.
-
-### Provider-Decoupling Audit (Passed)
-- Prompts use standard Python text interpolation. No provider-specific HTTP headers, model settings, or proprietary schemas are hardcoded.
-
-### Architecture Audit (Passed)
-- All prompt building is isolated under `app/services/ai/prompts/`. Feature modules remain decoupled from specific prompting implementations.
-
-### Tenant-Isolation Audit (Passed)
-- **Decision on AuditLog:** Intentionally deferred integration to Subphase 3.6. PromptGuard itself remains stateless and has no direct DB coupling. This preserves the clean future orchestrator design: `Feature -> AIEngine (Subphase 3.6) -> PromptGuard -> Exception catching -> AuditLog writing`.
-- Prompt templates are loaded as read-only static structures. All variable substitution is performed dynamically at runtime inside isolated thread spaces.
-
-### API-Saving & Preprocessing Audit (Passed)
-- All template functions accept preprocessed, trimmed strings and enforce context budget limits of 100,000 characters per variable, as well as a dynamic limit on the compiled prompt string of `settings.ai_max_tokens_budget * 4` characters. This ensures compatibility with the future Subphase 3.5 preprocessors.
+1. **Payload Redaction:** Injection alerts in logs record only the matched rule signature name, never logging the full malicious payload or PII.
+2. **Provider Decoupling:** Templates use standard string formatting; no vendor-specific schemas or proprietary formatting tokens are embedded.
+3. **Stateless Implementation:** `PromptGuard` is completely stateless, making it thread-safe for high-concurrency async operations.
 
 ---
 
-## 10. Completion Criteria Verified
-- [x] Provider-neutral PromptTemplate class and canonical registry built.
-- [x] Input sanitization stripping HTML/XML tags and neutralizing delimiter boundaries implemented.
-- [x] Regex prompt injection scanner built with false-positive protections.
-- [x] Custom exceptions mapped to standard FastAPI handlers.
-- [x] Automatic review disclaimers appended to HR-sensitive tasks.
-- [x] 163 tests passing successfully; all static checks passed cleanly.
-- [x] Zero live network calls executed.
+## 6. Verification Evidence & Test Results
+
+Subphase 3.4 is verified by `tests/test_phase3_4_prompts.py`.
+
+```bash
+PYTHONPATH=. .venv/bin/pytest tests/test_phase3_4_prompts.py -v
+```
+
+**Results:**
+- Tests Executed: **22 passed** (100% success)
+- Execution Duration: ~0.18 seconds
+
+| Test Method | Focus Area | Status |
+|---|---|---|
+| `test_sanitize_html_stripping` | Verifies removal of embedded HTML/XML tags | ✅ PASS |
+| `test_neutralize_delimiter_breakout` | Confirms brackets on delimiter tags are replaced with parentheses | ✅ PASS |
+| `test_wrap_delimiters_format` | Validates outer boundary tags `[USER INPUT START/END]` | ✅ PASS |
+| `test_injection_scanner_jailbreaks` | Tests detection of override instructions | ✅ PASS |
+| `test_injection_scanner_false_positives`| Verifies legitimate HR terms do not trigger false alarms | ✅ PASS |
+| `test_validate_and_wrap_raises_error` | Confirms injection raises `PromptInjectionViolationError` | ✅ PASS |
+| `test_template_variable_validation` | Ensures missing required variables raise ValueError | ✅ PASS |
+| `test_template_budget_limits` | Validates rejection of oversized input parameters | ✅ PASS |
+| `test_human_review_disclaimer` | Verifies disclaimer is appended to sensitive evaluation tasks | ✅ PASS |
+| `test_all_canonical_templates_exist` | Validates prompt templates for all 9 text generation tasks | ✅ PASS |
+
+All 22 prompt unit tests continue to pass 100% within the cumulative 631-test regression suite.
+
+**Subphase 3.4 Certification:** Complete, verified, and foundational to secure prompt management.

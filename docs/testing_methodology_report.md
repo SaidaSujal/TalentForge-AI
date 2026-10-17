@@ -1,5 +1,8 @@
 # TalentForge AI — Project Testing Capability & Methodology Report
 
+> [!NOTE]
+> **Historical Testing Baseline:** This report documents the testing capabilities, boundaries, and methodology established at the conclusion of Phase 2 (106 tests baseline). For current verified test coverage across all completed phases (631 passed tests), see [PROJECT.md](../PROJECT.md) and [phase_4_final_report.md](phase_reports/phase_4_rag_infrastructure/phase_4_final_report.md).
+
 ## 1. Executive Summary
 
 This report establishes the testing capability boundaries, validation categories, and automation methodologies for the **TalentForge AI** platform. It provides a realistic audit of what Antigravity can automatically test, what requires manual intervention, and the detailed testing pipeline that will guide the remaining roadmap phases (Phases 3–10).

@@ -29,6 +29,20 @@ class ProviderConfig:
 
 
 @dataclass(frozen=True)
+class ProviderStatus:
+    """
+    Standardized provider availability and health assessment.
+    """
+
+    is_available: bool
+    provider_name: str
+    status_code: int = 200
+    status_message: str = "OK"
+    checked_at: str = ""
+    details: Dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
 class AICompletionResponse:
     """
     Standardized completion response from any adapter.
@@ -41,6 +55,8 @@ class AICompletionResponse:
     latency_ms: float
     model_id: str
     is_usage_estimated: bool = False
+    provider_name: str = ""
+    metadata: Dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -55,6 +71,8 @@ class AIEmbeddingResponse:
     latency_ms: float
     model_id: str
     is_usage_estimated: bool = False
+    provider_name: str = ""
+    metadata: Dict[str, Any] = field(default_factory=dict)
 
 
 class BaseAIClient(ABC):
@@ -90,3 +108,15 @@ class BaseAIClient(ABC):
         Generates vector embeddings for a given text.
         """
         pass
+
+    async def check_availability(self) -> ProviderStatus:
+        """
+        Check connectivity and entitlement availability of the AI provider.
+        Default implementation returns available=True.
+        """
+        return ProviderStatus(
+            is_available=True,
+            provider_name="unknown",
+            status_code=200,
+            status_message="OK",
+        )

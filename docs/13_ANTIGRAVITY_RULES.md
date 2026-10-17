@@ -1,3 +1,4 @@
+
 # Antigravity Development Rules
 
 ## Objective
@@ -17,8 +18,8 @@ Antigravity must follow these rules throughout the project. Never change archite
 - Validation: Pydantic v2.
 - Database: PostgreSQL (Neon).
 - Vector Store: pgvector.
-- AI Framework: LangChain.
-- AI Provider: NVIDIA NIM (must be model-provider-flexible via config/adapter/router).
+- AI Framework: Custom Provider-Neutral AI Engine (AIEngine, ModelRouter, HTTPX OpenAI-compatible adapter).
+- AI Provider: Provider-neutral (NVIDIA NIM, OpenAI, Groq, Together, Ollama, or Mock via config/adapter/router).
 
 Do not replace any technology without approval.
 
@@ -76,65 +77,32 @@ Do not replace any technology without approval.
 - Do not rename files unless requested.
 
 ## Permanent Development Workflow
-This workflow is mandatory for every future phase and subphase of TalentForge AI.
+This workflow is strictly governed by the single authoritative execution standard in [docs/ENGINEERING_EXECUTION_STANDARD.md](file:///Users/sujal/TalentForge%20AI/docs/ENGINEERING_EXECUTION_STANDARD.md). Every AI agent and developer MUST execute this exact workflow for every future phase and subphase of TalentForge AI.
 
-### Before starting ANY work on the project:
-1. **Read ALL project documentation** before doing anything. This includes:
-   - `AGENT.md`
-   - `PRD.md`
-   - `PROJECT.md`
-   - Every file inside `docs/`
-   - The current phase README inside `docs/phase_reports/`
-   - Previous subphase reports for the current phase
-   - `docs/14_ROADMAP.md`
-   *Never start planning or coding without first reviewing the latest documentation.*
+The workflow operates on the **Four-Artifact Model** and **Two-Prompt Human Lifecycle** (Standard: exactly 2 prompts; Plan Correction: max 3 prompts; no normal Prompt 4):
+1. **Permanent Master Phase Implementation Plan** (`PHASE_<P>_IMPLEMENTATION_PLAN.md`): Concise architectural contract in `docs/phase_reports/phase_<P>_<NAME>/` ($\le 100$ new non-blank lines per subphase). Untouched during planning.
+2. **Transient Downloadable Subphase Plan (`implementation_plan.md`)**: Complete engineering blueprint generated as a conversation artifact. Zero workspace files created.
+3. **Permanent Canonical Subphase Report (`phase_<P>_<S>_<subphase_name>.md`)**: 29-section completion report with full empirical evidence.
+4. **Transient Downloadable Final Walkthrough (`walkthrough.md`)**: Complete evidence-based final walkthrough generated as a conversation artifact.
 
-### Before starting every roadmap phase:
-1. Read all project documentation.
-2. Analyze the current project state.
-3. Create a detailed implementation plan.
-4. Split the phase into small subphases.
-5. **Do NOT write code** until the implementation plan is reviewed and approved by the user.
-6. Create or update the related phase folder inside `docs/phase_reports/`.
-7. Store the approved implementation plan inside that phase folder `README.md` before implementation begins.
+### Planning Phase Workflow (`/talentforge-phase-plan` — Prompt 1)
+1. **Read Governance & Documents:** Dynamically read `AGENT.md`, `PRD.md`, `PROJECT.md`, `README.md`, all files in `docs/`, `docs/14_ROADMAP.md`, current phase `README.md`, and all previous phase reports.
+2. **Generate Transient Plan Artifact:** Create the complete 74-point / 18-section blueprint as a transient downloadable conversation artifact (`implementation_plan.md`). Zero workspace files created. Master plan remains untouched during planning.
+3. **Approval Gate:** Output a concise chat status and wait for explicit project-owner review and approval before starting implementation.
 
-### During every subphase:
-1. Implement **ONLY** the approved subphase.
-2. Do not implement future subphases.
-3. Modify only necessary files.
-4. Follow the existing architecture exactly.
-5. Keep the project modular and production-ready.
-
-### After every completed subphase:
-1. Run all relevant tests.
-2. Fix every discovered bug.
-3. Perform security validation.
-4. Perform architecture validation.
-5. Perform tenant isolation validation where applicable.
-6. Give a detailed walkthrough in chat explaining:
-   - Files created
-   - Files modified
-   - Why changes were made
-   - Tests executed
-   - Validation results
-   - Known limitations
-7. Create or update the corresponding subphase report.
-8. Update the current phase README progress.
-9. Update any affected documentation if required.
-
-### After every completed roadmap phase:
-1. Run full phase validation.
-2. Create the final phase report.
-3. Summarize:
-   - Work completed
-   - Files changed
-   - Migrations
-   - Tests
-   - Bug fixes
-   - Validation results
-   - Remaining work
-4. Update `docs/14_ROADMAP.md`.
-5. **Do NOT start the next phase** until the user approves.
+### Autonomous Subphase Implementation Workflow (`/talentforge-subphase` — Prompt 2)
+When a subphase is approved, execute the single autonomous execution loop end-to-end without requiring intermediate user prompts:
+1. **Implement Approved Scope Only:** Write clean code strictly for the active subphase.
+2. **8-View Senior Engineering Audit:** Automatically execute the mandatory 8-view Senior Audit (Architecture, Code, Security, Performance, SOLID, Maintainability, Multi-Tenant Isolation, Provider Independence). Fix any issues found.
+3. **Unit Tests & Failure Recovery:** Create unit tests, run targeted tests, fix failures, and rerun.
+4. **Dynamic All-Previous-Phase Regression:** Execute targeted tests $\rightarrow$ active phase cumulative tests $\rightarrow$ regression suite for **ALL PREVIOUSLY COMPLETED PHASES** (dynamically resolved from `docs/14_ROADMAP.md` and phase reports) $\rightarrow$ full project regression suite (`pytest -v`).
+5. **4 Static Quality Gates:** Pass Ruff (`0 warnings/errors`), Black (`0 formatting diffs`), isort (`0 import ordering diffs`), and compileall (`0 compilation errors`).
+6. **Database & Git Verification:** Verify Alembic head revision is unchanged and inspect `git status` / `git diff`.
+7. **Automatic Documentation Synchronization:** Review and update all affected governance, architecture, API, database, and roadmap documentation across `docs/`.
+8. **Permanent Subphase Report & Quality Gate:** Save the 29-section canonical completion report to `docs/phase_reports/phase_<P>_<NAME>/phase_<P>_<S>_<official_subphase_name>.md` and pass the mandatory Report Quality Gate (zero placeholders, 100% template compliance).
+9. **Concise Master Plan Update:** Synchronize the active subphase section in `PHASE_<P>_IMPLEMENTATION_PLAN.md` within the $\le 100$ new non-blank lines limit.
+10. **Transient Downloadable Final Walkthrough:** Generate the complete 45-point final walkthrough artifact (`walkthrough.md`) in conversation UI.
+11. **Failure Loop Re-Opening Rule:** Failure of ANY gate, test, check, or audit view immediately reopens the loop to fix the issue and rerun verification.
 
 
 ## Never Do

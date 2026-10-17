@@ -16,11 +16,27 @@ logger = logging.getLogger(__name__)
 # Model pricing structure (USD per 1,000 tokens)
 # Source-of-truth metadata mapping input/output rates.
 MODEL_PRICING_TABLE: Final[Dict[str, Dict[str, Decimal]]] = {
+    "meta/llama-3.2-11b-vision-instruct": {
+        "input": Decimal("0.000100"),
+        "output": Decimal("0.000100"),
+    },
+    "openai/gpt-oss-20b": {
+        "input": Decimal("0.000150"),
+        "output": Decimal("0.000150"),
+    },
     "meta/llama-3.1-8b-instruct": {
         "input": Decimal("0.000150"),
         "output": Decimal("0.000150"),
     },
+    "mistralai/mistral-7b-instruct-v0.3": {
+        "input": Decimal("0.000150"),
+        "output": Decimal("0.000150"),
+    },
     "meta/llama-3.1-70b-instruct": {
+        "input": Decimal("0.000700"),
+        "output": Decimal("0.000700"),
+    },
+    "meta/llama-3.3-70b-instruct": {
         "input": Decimal("0.000700"),
         "output": Decimal("0.000700"),
     },
@@ -29,6 +45,46 @@ MODEL_PRICING_TABLE: Final[Dict[str, Dict[str, Decimal]]] = {
         "output": Decimal("0.000500"),
     },
     "nvidia/nv-embed-v1": {
+        "input": Decimal("0.000100"),
+        "output": Decimal("0.000000"),
+    },
+    "nvidia/nemotron-3-embed-1b": {
+        "input": Decimal("0.000100"),
+        "output": Decimal("0.000000"),
+    },
+    "snowflake/snowflake-arctic-embed-l": {
+        "input": Decimal("0.000100"),
+        "output": Decimal("0.000000"),
+    },
+    "snowflake/arctic-embed-l": {
+        "input": Decimal("0.000100"),
+        "output": Decimal("0.000000"),
+    },
+    "nvidia/llama-3.1-nemotron-70b-instruct": {
+        "input": Decimal("0.000700"),
+        "output": Decimal("0.000700"),
+    },
+    "nvidia/nemotron-3-super-120b-a12b": {
+        "input": Decimal("0.000700"),
+        "output": Decimal("0.000700"),
+    },
+    "baai/bge-large-en-v1.5": {
+        "input": Decimal("0.000100"),
+        "output": Decimal("0.000000"),
+    },
+    "text-embedding-3-large": {
+        "input": Decimal("0.000130"),
+        "output": Decimal("0.000000"),
+    },
+    "gpt-4o": {
+        "input": Decimal("0.002500"),
+        "output": Decimal("0.010000"),
+    },
+    "gpt-4o-mini": {
+        "input": Decimal("0.000150"),
+        "output": Decimal("0.000600"),
+    },
+    "nvidia/llama-nemotron-embed-1b-v2": {
         "input": Decimal("0.000100"),
         "output": Decimal("0.000000"),
     },
@@ -75,6 +131,13 @@ class PricingRegistry:
         """
         rates = MODEL_PRICING_TABLE.get(model_id)
         if not rates:
+            try:
+                from app.services.ai.registry import ModelProviderRegistry
+
+                rates = ModelProviderRegistry.get_pricing(model_id)
+            except Exception:
+                rates = None
+        if not rates:
             logger.warning(
                 "Unpriced or unregistered model ID '%s' in PricingRegistry — cost estimate unavailable",
                 model_id,
@@ -111,6 +174,13 @@ class PricingRegistry:
         preventing any silent fallback or inaccurate cost representation.
         """
         rates = MODEL_PRICING_TABLE.get(model_id)
+        if not rates:
+            try:
+                from app.services.ai.registry import ModelProviderRegistry
+
+                rates = ModelProviderRegistry.get_pricing(model_id)
+            except Exception:
+                rates = None
         if not rates:
             raise UnknownModelPriceError(
                 f"Model ID '{model_id}' is unregistered. Cannot calculate raw cost."

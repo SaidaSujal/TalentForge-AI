@@ -20,6 +20,11 @@ if TYPE_CHECKING:
     from app.db.models.company import Company
     from app.db.models.policy_document import PolicyDocument
 
+# Embedding dimension contracts
+DEFAULT_EMBEDDING_DIMENSION: int = 2048
+LEGACY_EMBEDDING_DIMENSION: int = 1024
+SUPPORTED_EMBEDDING_DIMENSIONS: tuple[int, ...] = (1024, 2048)
+
 
 class PolicyChunk(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     """
@@ -84,11 +89,11 @@ class PolicyChunk(Base, UUIDPrimaryKeyMixin, TimestampMixin):
         nullable=False,
         comment="Clean text contents of this chunk",
     )
-    # pgvector embedding representation
-    embedding: Mapped[list[float]] = mapped_column(
-        Vector(1024),
-        nullable=False,
-        comment="1024-dimension vector embedding array",
+    # pgvector embedding representation (1024 legacy / 2048 target via migration 0008)
+    embedding: Mapped[Optional[list[float]]] = mapped_column(
+        Vector(),
+        nullable=True,
+        comment="pgvector embedding array (1024 legacy / 2048 target via migration 0008)",
     )
     # Flexible JSONB field for chunk-level metadata
     metadata_json: Mapped[Optional[dict[str, Any]]] = mapped_column(

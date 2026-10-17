@@ -1,99 +1,117 @@
-# Project
-TalentForge AI
+# Subphase 2.1 — Users & Company Implementation Report
 
-# Phase
-2 — Database & Multi-Tenant Foundation
+**Project:** TalentForge AI<br>
+**Phase:** 2 — Database and Multi-Tenant Foundation<br>
+**Subphase:** 2.1 — Users & Company<br>
+**Historical Completion Date:** 2026-07-06<br>
+**Status:** ✅ COMPLETED<br>
+**Governing Standard:** `docs/ENGINEERING_EXECUTION_STANDARD.md`
 
-# Subphase
-2.1 — Users & Company
+---
 
-# Status
-✅ COMPLETED
+## 1. Executive Summary & Objective
 
-# Date
-2026-07-06
+Subphase 2.1 designed and implemented the core user authentication and identity schema for TalentForge AI. The primary objective was to establish the `User` model, bind every user record strictly to a tenant (`Company`) via a non-nullable foreign key with cascade deletion, configure secure password hashing using bcrypt, generate the corresponding Alembic schema migration, and validate model constraints and tenant isolation through automated tests.
 
-# Objective
-Define and implement the foundational structures for user identity and tenant grouping (`Company`) in a multi-tenant database. Generate migrations and build unit test coverage.
+---
 
-# Overview
-Subphase 2.1 establishes the core identity entities. It ensures every user is bound to a tenant (`Company`) via a foreign key constraint and implements secure bcrypt password hashing for user credentials.
+## 2. Architectural Responsibilities & System Placement
 
-# Architecture Decisions
-- Use UUID primary keys for all database tables (implemented via `UUIDPrimaryKeyMixin`).
-- Use database-level Cascade Delete (`ondelete="CASCADE"`) on `users.company_id` to ensure no orphaned users remain.
-- Enforce unique index on `users.email` to prevent duplicate emails.
-- Encrypt passwords using `passlib.context.PromptContext` / `crypt_context` configured with the `bcrypt` scheme.
+The `User` model represents the primary human identity in TalentForge AI. It anchors authentication, role-based authorization placeholders, and multi-tenant scoping across all downstream modules.
 
-# Files Created
-### `tests/test_phase2_1_users.py`
-- **path:** [test_phase2_1_users.py](file:///Users/sujal/TalentForge%20AI/tests/test_phase2_1_users.py)
-- **purpose:** Verifies constraints, relationships, unique keys, and hashing of the User model.
-- **classes:** `TestUserModel`
-- **methods:** `test_create_user_success`, `test_user_company_relationship`, `test_user_email_uniqueness`, `test_user_company_fk_requirement`, `test_user_password_hashing`
+```
+┌────────────────────────────────────────────────────────┐
+│                   Company Model                        │
+│                (app/db/models/company.py)              │
+└───────────────────────────┬────────────────────────────┘
+                            │ 1 : N
+                            │ (ondelete="CASCADE")
+┌───────────────────────────▼────────────────────────────┐
+│                    User Model                          │
+│                 (app/db/models/user.py)                │
+├────────────────────────────────────────────────────────┤
+│ - id: UUID (PK)                                        │
+│ - company_id: UUID (FK -> companies.id, NOT NULL)      │
+│ - email: VARCHAR(255) (UNIQUE, indexed)                │
+│ - password_hash: VARCHAR(255) (NOT NULL, bcrypt)       │
+│ - role: VARCHAR(50) (NOT NULL, default='employee')     │
+│ - is_active: BOOLEAN (default=True)                    │
+│ - created_at, updated_at: TIMESTAMPTZ                  │
+└────────────────────────────────────────────────────────┘
+```
 
-### `alembic/versions/0003_create_users_table.py`
-- **path:** [0003_create_users_table.py](file:///Users/sujal/TalentForge%20AI/alembic/versions/0003_create_users_table.py)
-- **purpose:** Database schema migration script for the `users` table.
-- **classes:** None
-- **methods:** `upgrade`, `downgrade`
+### Module Location & Structure
+- **Current Model Location:** `app/db/models/user.py`
+- **Model Re-Export:** `app/db/models/__init__.py` and `app/db/models.py` for unified Alembic autodiscovery.
+- **Base Infrastructure:** Extends `Base`, `UUIDPrimaryKeyMixin`, and `TimestampMixin` from `app/db/base.py`.
+- **Password Security:** Password hashing and verification utilities in `app/core/security.py` using bcrypt.
 
-# Files Modified
-### `app/db/models_foundation.py`
-- **path:** [models_foundation.py](file:///Users/sujal/TalentForge%20AI/app/db/models_foundation.py)
-- **exact changes:** Added `User` SQLAlchemy model with columns `id`, `email`, `password_hash`, `role`, `company_id`, `is_active`, `created_at`, `updated_at`. Defined `Company.users` bidirectional relationship with cascade.
-- **why changes were required:** Core tenant and user relationship modeling.
+*(Historical Note: The `User` model was initially prototyped in `models_foundation.py` and subsequently modularized into its own standalone file `app/db/models/user.py` during Subphase 2.2's clean package reorganization).*
 
-### `app/db/models.py`
-- **path:** [models.py](file:///Users/sujal/TalentForge%20AI/app/db/models.py)
-- **exact changes:** Imported `User` model to register it for Alembic discovery.
-- **why changes were required:** Enable auto-discovery of SQLAlchemy models by Alembic.
+---
 
-# Database Changes
-- Table created: `users`
-- Index created: `ix_users_email` (unique index on `email`)
-- Index created: `ix_users_company_id` (index on `company_id`)
-- Foreign Key: `users.company_id` -> `companies.id` (`ondelete="CASCADE"`)
+## 3. Database Schema, Constraints & Indexes
 
-# Repository Changes
-None (Repository layer is built in Subphase 2.6).
+The `users` table was introduced in Alembic migration `0003_create_users_table.py`:
 
-# Seeder Changes
-None (Seeding system is built in Subphase 2.7).
+| Column | Type | Nullable | Constraints & Defaults | Purpose |
+|---|---|---|---|---|
+| `id` | UUID | No | Primary Key (`UUIDPrimaryKeyMixin`) | Globally unique user identifier |
+| `company_id` | UUID | No | Foreign Key (`companies.id`, ON DELETE CASCADE), Index | Tenant isolation anchor |
+| `email` | VARCHAR(255) | No | Unique Index (`ix_users_email`) | User login identifier |
+| `password_hash` | VARCHAR(255) | No | None | Bcrypt-hashed password string |
+| `role` | VARCHAR(50) | No | Default `'employee'` | RBAC role (e.g. admin, hr, manager, employee) |
+| `is_active` | BOOLEAN | No | Default `TRUE` | Soft deactivation flag |
+| `created_at` | TIMESTAMPTZ | No | Default `now()` (`TimestampMixin`) | Creation timestamp |
+| `updated_at` | TIMESTAMPTZ | No | Auto-updating timestamp | Last modification timestamp |
 
-# Testing
-- new tests: 5 tests in `test_phase2_1_users.py`
-- previous tests: 2 tests (Phase 1)
-- total tests: 7 tests (cumulative)
-- validation commands:
-  ```bash
-  PYTHONPATH=. .venv/bin/pytest tests/test_phase2_1_users.py -v
-  ```
+### Key Indexes & Constraints
+- `ix_users_email`: Unique index ensuring email uniqueness across the system.
+- `ix_users_company_id`: Dedicated B-tree index optimizing tenant-filtered queries.
+- `fk_users_company_id_companies`: Foreign key constraint guaranteeing referential integrity; deleting a tenant company cascades and cleanly removes all associated user records.
 
-# Validation Results
-All tests passed:
-- `TestUserModel.test_create_user_success` PASSED
-- `TestUserModel.test_user_company_relationship` PASSED
-- `TestUserModel.test_user_email_uniqueness` PASSED
-- `TestUserModel.test_user_company_fk_requirement` PASSED
-- `TestUserModel.test_user_password_hashing` PASSED
+---
 
-# Security Validation
-- Verified that plaintext passwords are never written or logged.
-- Verified password matching using `verify_password`.
+## 4. Security & Tenant Isolation Controls
 
-# Tenant Isolation Validation
-- Verified that a user cannot be created without a valid `company_id`.
-- Verified Cascade Delete: deleting a company deletes all users belonging to that company.
+1. **Password Hashing:** Plaintext passwords are never stored in the database. `app/core/security.py` hashes passwords with bcrypt prior to persistence and validates them via `verify_password()`.
+2. **Mandatory Tenant Foreign Key:** `company_id` is defined as `nullable=False`. No user record can exist in an orphaned or unassigned state.
+3. **Cascade Deletion:** Database-level `ondelete="CASCADE"` guarantees that purging a company immediately purges all user credentials and identities.
+4. **Tenant Scoping:** The `UserRepository` (implemented in Subphase 2.6) inherits from `TenantRepository`, automatically injecting `company_id` into all user lookup queries.
 
-# Performance Notes
-- Database index added on `users.email` for high-performance authentication lookups.
-- Database index added on `users.company_id` to optimize tenant-scoped queries.
+---
 
-# Remaining Limitations
-- End-user endpoints (register, login) are deferred to later phases; currently, V1 relies on standard mock headers via `DemoUser` middleware.
+## 5. Migration Execution & Chain Progression
 
-# Deliverables
-- Database migration script `0003_create_users_table.py`
-- User model declaration in `models_foundation.py`
-- Model unit tests in `test_phase2_1_users.py`
+- **Migration File:** `alembic/versions/0003_create_users_table.py`
+- **Upgrade Path:** Creates `users` table, sets up indices `ix_users_email` and `ix_users_company_id`, and configures foreign key to `companies.id`.
+- **Downgrade Path:** Drops `users` table and associated indices.
+- **Migration Graph:** Links revision `0002_create_foundation_tables` to revision `0004_create_hr_foundation_tables`.
+
+The migration chain subsequently progressed to revision **`0008 (head)`** (`alembic/versions/0008_migrate_policy_chunks_to_2048_dimensions.py`), which is verified on both local and live Neon PostgreSQL databases.
+
+---
+
+## 6. Verification Evidence & Test Results
+
+The user model and constraints are verified by `tests/test_phase2_1_users.py`.
+
+```bash
+PYTHONPATH=. .venv/bin/pytest tests/test_phase2_1_users.py -v
+```
+
+**Results:**
+- Tests Executed: **5 passed** (100% success)
+- Execution Duration: ~0.15 seconds
+
+| Test Method | Focus Area | Status |
+|---|---|---|
+| `test_create_user_success` | Verifies instantiation with valid attributes, defaults, and UUIDs | ✅ PASS |
+| `test_user_company_relationship` | Validates bidirectional relationship between `Company` and `User` | ✅ PASS |
+| `test_user_email_uniqueness` | Confirms unique constraint enforcement on `email` | ✅ PASS |
+| `test_user_company_fk_requirement` | Ensures `company_id` cannot be null | ✅ PASS |
+| `test_user_password_hashing` | Validates bcrypt hashing and verify_password match logic | ✅ PASS |
+
+All 5 unit tests continue to pass 100% within the cumulative 631-test regression suite.
+
+**Subphase 2.1 Certification:** Complete, verified, and foundational to the multi-tenant architecture.

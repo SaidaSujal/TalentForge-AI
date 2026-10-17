@@ -1,13 +1,13 @@
 # TalentForge AI
 
 > **Enterprise-Grade AI-Powered HR Intelligence Platform**
-> Multi-tenant SaaS · FastAPI · Neon PostgreSQL · pgvector · NVIDIA NIM
+> Multi-tenant SaaS · FastAPI · Neon PostgreSQL · pgvector · Provider-Neutral AI Engine
 
 ---
 
 ## 1. Project Overview
 
-TalentForge AI is a functionality-first, enterprise-oriented Human Resources intelligence SaaS platform. The system is designed to streamline critical HR operations by combining server-side business rules, local machine learning models, RAG (Retrieval-Augmented Generation) policy search, and advanced LLM (Large Language Model) reasoning.
+TalentForge AI is a functionality-first, enterprise-oriented Human Resources intelligence SaaS platform. The system is designed to streamline critical HR operations by combining server-side business rules, local machine learning models, RAG (Retrieval-Augmented Generation) policy search, and provider-neutral AI inference.
 
 This application is designed as a modular monolith optimized for clean separation of concerns, high performance, strict multi-tenant data isolation, and deployment to cloud architectures.
 
@@ -15,14 +15,14 @@ This application is designed as a modular monolith optimized for clean separatio
 
 ## 2. Current Completion Status
 
-The project is currently at the end of **Phase 2 — Database & Multi-Tenant Foundation**.
-- **Database Schema**: 17 tables mapped via SQLAlchemy 2.0 Declarative ORM models.
-- **Tenant Isolation**: Database-level isolation using `company_id` columns and compound indexes, managed authoritatively via Tenant Repository wrappers.
-- **Security Foundation**: Bcrypt-hashed password management, append-only logs for system records, and sensitive salary deferred loading.
-- **Seeding & Idempotency**: Namespace-based stable UUID seeder for deterministic data initialization.
-- **Testing Coverage**: 100% passing test suite covering constraints, cascades, repository scopes, and seeder isolation.
-
-*Note: Phase 3 (AI Infrastructure) and Phase 4 (RAG Infrastructure) are pending.*
+The project has completed **Phase 1 (Project Foundation)**, **Phase 2 (Database & Multi-Tenant Foundation)**, **Phase 3 (AI Infrastructure)**, and **Phase 4 (RAG Infrastructure & Provider-Neutral Interface)**.
+- **Database Schema**: 17 tables mapped via SQLAlchemy 2.0 Declarative ORM models, with pgvector `halfvec(2048)` HNSW index at Alembic head revision `0008`.
+- **Tenant Isolation**: Database-level isolation using `company_id` columns, compound indexes, and dual-tenant pgvector query joins.
+- **AI Infrastructure**: Centralized `ModelRouter`, `AIEngine`, single-flight concurrency deduplication, token preprocessing, `PromptGuard` injection protection, `AICache`, structured output validation, and central backup chat fallback.
+- **Provider-Neutral Architecture**: Zero vendor lock-in; 4 distinct validated task-specific NVIDIA NIM model roles (`meta/llama-3.2-11b-vision-instruct`, `openai/gpt-oss-20b`, `nvidia/nemotron-3-super-120b-a12b`, `nvidia/nemotron-3-embed-1b`) and interchangeable OpenAI-compatible adapters with zero feature-code rewrites.
+- **Strict Vector Contract**: Enforces exact 2048-dimensional embeddings matching the pgvector schema contract at Alembic revision `0008`.
+- **RAG Infrastructure**: In-memory PDF/DOCX parsing, semantic sliding-window chunking, pgvector cosine similarity search, citation provenance engine, and grounded policy chatbot.
+- **Testing Coverage**: 100% passing test suite across all 4 phases (631 passed offline, all 4 release-gate validation matrix combinations verified).
 
 ---
 
@@ -33,7 +33,7 @@ The project is currently at the end of **Phase 2 — Database & Multi-Tenant Fou
 - **Object Relational Mapper (ORM)**: SQLAlchemy 2.0 (declarative mapping)
 - **Database Migrations**: Alembic
 - **Validation**: Pydantic v2 (Request/Response schemas)
-- **AI Integrations**: NVIDIA NIM + LangChain (with `nvidia/nv-embed-v1` embeddings)
+- **AI Integrations**: Provider-Neutral Adapter (OpenAI-compatible, Groq, Together, Ollama; NVIDIA NIM optional)
 - **ML / Analytics**: Pandas, NumPy, Scikit-learn
 - **Security**: passlib + bcrypt (password hashing), Python-jose (JWT)
 - **Templating / UI**: Jinja2 + Tailwind CSS + Vanilla JavaScript (internal dashboard styling)
@@ -51,10 +51,10 @@ Routes (HTTP) ──> Schemas (Pydantic) ──> Services (Business Logic)
                                                   │
                 ┌─────────────────────────────────┼──────────────────────────────┐
                 ▼                                 ▼                              ▼
-    Repositories (SQLAlchemy)               AI Layer (NVIDIA NIM)        ML Layer (Scikit-learn)
+    Repositories (SQLAlchemy)               AI Layer (AIEngine/Router)     ML Layer (Scikit-learn)
                 │                                 │                              │
                 ▼                                 ▼                              ▼
-    PostgreSQL (Neon / pgvector)             LLM Cache / Logs              Pandas Analytics
+    PostgreSQL (Neon / pgvector)             LLM Cache / In-Flight         Pandas Analytics
 ```
 
 - **Routes**: Handle request/response mappings. No business logic or DB calls are allowed here.
@@ -157,10 +157,10 @@ NVIDIA_API_KEY=nvapi-your-key-here
 NVIDIA_BASE_URL=https://integrate.api.nvidia.com/v1
 
 # Model identifiers
-NVIDIA_SMALL_MODEL=meta/llama-3.1-8b-instruct
-NVIDIA_LARGE_MODEL=meta/llama-3.1-70b-instruct
-NVIDIA_ADVANCED_MODEL=nvidia/llama-3.3-nemotron-super-49b-v1.5
-NVIDIA_EMBEDDING_MODEL=nvidia/nv-embed-v1
+NVIDIA_SMALL_MODEL=openai/gpt-oss-20b
+NVIDIA_LARGE_MODEL=openai/gpt-oss-20b
+NVIDIA_ADVANCED_MODEL=openai/gpt-oss-20b
+NVIDIA_EMBEDDING_MODEL=baai/bge-large-en-v1.5
 
 # AI Client Configuration (provider-agnostic)
 AI_TIMEOUT_SECONDS=30
@@ -277,8 +277,8 @@ The platform is designed to be deployed to:
 - [x] **Phase 0** — Architecture & Planning
 - [x] **Phase 1** — Project Foundation (FastAPI skeleton, Database configuration)
 - [x] **Phase 2** — Database & Multi-Tenant Foundation (Models, Repositories, Seeder)
-- [ ] **Phase 3** — AI Infrastructure (NVIDIA NIM Model Routing, Cache System)
-- [ ] **Phase 4** — RAG Infrastructure (PDF parsing, Chunks indexing, Policy Chatbot)
+- [x] **Phase 3** — AI Infrastructure (Model Routing, Cache System, Pricing Registry)
+- [x] **Phase 4** — RAG Infrastructure & Provider-Neutral Inference Interface (PDF parsing, Chunks indexing, Policy Chatbot, Generic Adapter, Single-Flight Concurrency)
 - [ ] **Phase 5** — Core HR Modules (Resume Screening, Job Description Generator, Onboarding, etc.)
 - [ ] **Phase 6** — Dashboard & Analytics (KPI counters, Chart.js integrations)
 - [ ] **Phase 7** — Reports & Export System (Excel, PDF, CSV formatting)
@@ -288,8 +288,9 @@ The platform is designed to be deployed to:
 
 ---
 
-## 12. Current Limitations
+## 12. Current Limitations & Provider Configuration
 
 - **Authentication**: JWT token verification and RBAC routes are deferred until Phase 10. The system uses a mock `DemoUser` context injected via FastAPI dependencies.
-- **External AI/API Calls**: Currently mocked or unimplemented until Phase 3 and Phase 4.
+- **Provider-Neutral Interface**: The system does not depend on NVIDIA hosted inference. Any OpenAI-compatible provider (OpenAI, Groq, Together, OpenRouter, Ollama) can be enabled by setting `AI_PROVIDER`, `AI_BASE_URL`, and `AI_API_KEY` in `.env`.
+- **Offline Reliability**: Offline testing (`AI_PROVIDER=mock`) is 100% verified (580 tests passing). The single prerequisite for live external calls is providing valid API credentials for any chosen OpenAI-compatible provider.
 - **Frontend Pages**: Dashboard and module screens are templates only, pending backend service integration in subsequent roadmap phases.

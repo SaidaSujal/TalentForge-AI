@@ -106,14 +106,15 @@ def test_unknown_task_rejection(clean_router: ModelRouter):
 
 def test_missing_model_config_rejection(clean_router: ModelRouter):
     """Verify that missing/empty model configurations raise an AIConfigError before execution."""
-    with patch.object(settings, "nvidia_small_model", ""):
-        with pytest.raises(AIConfigError) as exc:
-            get_model_id_for_alias(ModelAlias.SMALL)
-        assert "is not configured" in str(exc.value)
+    with patch.object(settings, "ai_small_model", ""):
+        with patch.object(settings, "nvidia_small_model", ""):
+            with pytest.raises(AIConfigError) as exc:
+                get_model_id_for_alias(ModelAlias.SMALL)
+            assert "is not configured" in str(exc.value)
 
-        # Routing a task that depends on small model must also fail cleanly
-        with pytest.raises(AIConfigError):
-            clean_router.resolve_route("jd_generation")
+            # Routing a task that depends on small model must also fail cleanly
+            with pytest.raises(AIConfigError):
+                clean_router.resolve_route("jd_generation")
 
 
 # ─── 3. Configuration Swapping ───────────────────────────────────────────────
@@ -129,7 +130,13 @@ def test_configuration_driven_swapping(clean_router: ModelRouter):
     ]
 
     for setting_attr, new_model_id, task_alias in swaps:
-        with patch.object(settings, setting_attr, new_model_id):
+        with patch.object(settings, "ai_small_model", ""), patch.object(
+            settings, "ai_large_model", ""
+        ), patch.object(settings, "ai_advanced_model", ""), patch.object(
+            settings, "ai_embedding_model", ""
+        ), patch.object(
+            settings, setting_attr, new_model_id
+        ):
             assert get_model_id(task_alias) == new_model_id
 
 

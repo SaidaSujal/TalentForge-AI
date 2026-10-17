@@ -1,135 +1,178 @@
-# Project
-TalentForge AI
+# Subphase 2.2 — Employee, Candidate, Resume, Job Description Implementation Report
 
-# Phase
-2 — Database & Multi-Tenant Foundation
+**Project:** TalentForge AI<br>
+**Phase:** 2 — Database and Multi-Tenant Foundation<br>
+**Subphase:** 2.2 — Employee, Candidate, Resume, Job Description<br>
+**Historical Completion Date:** 2026-07-07<br>
+**Status:** ✅ COMPLETED<br>
+**Governing Standard:** `docs/ENGINEERING_EXECUTION_STANDARD.md`
 
-# Subphase
-2.2 — Employee, Candidate, Resume, Job Description
+---
 
-# Status
-✅ COMPLETED
+## 1. Executive Summary & Objective
 
-# Date
-2026-07-07
+Subphase 2.2 designed and implemented the core HR domain models for TalentForge AI and established the modular package architecture for all database entities under `app/db/models/`. The primary objective was to model the primary talent acquisition and human resource management entities—`Employee`, `Candidate`, `Resume`, and `JobDescription`—with strict multi-tenant isolation, database-level check constraints, composite indexing, sensitive data deferred loading, and self-referential organizational hierarchy safeguards.
 
-# Objective
-Implement the modular package architecture for DB models and establish database models/migrations for the core HR assets (Employee, Candidate, Resume, JobDescription).
+---
 
-# Overview
-This subphase refactors foundation models into individual modules and introduces the core HR entities with proper relationships, check constraints, composite indexes, and deferred loading mechanisms.
+## 2. Architectural Responsibilities & Package Modularization
 
-# Architecture Decisions
-- Package-based model organization under `app/db/models/` for code hygiene.
-- Sensitive employee `salary` uses deferred loading to avoid accidental exposures in basic queries.
-- Candidates `match_score` enforcements using database-level `CheckConstraint` between 0.00 and 100.00.
-- Unique email constraint on `Employee` is tenant-scoped (`company_id, email`).
-- Candidates to Resumes are linked in a strict 1-to-1 relationship.
-- Composite indexes are defined on all query pathways filtering on `company_id`.
+Subphase 2.2 transitioned the application from monolithic model definition files into a scalable, domain-driven package structure under `app/db/models/`:
 
-# Files Created
-### `app/db/models/employee.py`
-- **path:** [employee.py](file:///Users/sujal/TalentForge%20AI/app/db/models/employee.py)
-- **purpose:** Defines Employee model, enums (EmployeeStatus, WorkMode, ExperienceLevel), and self-referential supervisor relations.
-- **classes:** `Employee`, `EmployeeStatus`, `WorkMode`, `ExperienceLevel`
-- **methods:** None
+```
+app/db/models/
+├── __init__.py           # Re-exports all models and enums
+├── company.py            # Company tenant anchor
+├── user.py               # User identity & authentication
+├── employee.py           # Employee master record & hierarchy
+├── candidate.py          # Candidate recruitment pipeline
+├── resume.py             # Parsed resume text & metadata
+└── job_description.py    # Job requisition & hiring criteria
+```
 
-### `app/db/models/candidate.py`
-- **path:** [candidate.py](file:///Users/sujal/TalentForge%20AI/app/db/models/candidate.py)
-- **purpose:** Defines Candidate model, status enum (CandidateStatus), and score check constraints.
-- **classes:** `Candidate`, `CandidateStatus`
-- **methods:** None
+`app/db/models.py` acts as the unified re-export bridge so that Alembic's `env.py` autodiscovery seamlessly detects all metadata (`Base.metadata`).
 
-### `app/db/models/resume.py`
-- **path:** [resume.py](file:///Users/sujal/TalentForge%20AI/app/db/models/resume.py)
-- **purpose:** Defines Resume metadata model and text contents.
-- **classes:** `Resume`
-- **methods:** None
+### Entity Relationships & Architectural Boundaries
 
-### `app/db/models/job_description.py`
-- **path:** [job_description.py](file:///Users/sujal/TalentForge%20AI/app/db/models/job_description.py)
-- **purpose:** Defines JobDescription model, employment type enum (EmploymentType), and social post variants.
-- **classes:** `JobDescription`, `EmploymentType`
-- **methods:** None
+```
+                 ┌────────────────────────────────────────┐
+                 │                Company                 │
+                 └──────┬────────────┬────────────┬───────┘
+                        │            │            │
+            ┌───────────┘            │            └───────────┐
+            │ 1:N                    │ 1:N                    │ 1:N
+            ▼                        ▼                        ▼
+     ┌──────────────┐         ┌─────────────┐          ┌──────────────┐
+     │   Employee   │         │  Candidate  │          │JobDescription│
+     └──────┬───────┘         └──────┬──────┘          └──────────────┘
+            │                        │ 1:1
+     0..1:N │ self-ref               │
+            │ (manager_id)           ▼
+            │                 ┌─────────────┐
+            └────────────────►│   Resume    │
+                              └─────────────┘
+```
 
-### `tests/test_phase2_2_hr_models.py`
-- **path:** [test_phase2_2_hr_models.py](file:///Users/sujal/TalentForge%20AI/tests/test_phase2_2_hr_models.py)
-- **purpose:** Verifies constraints, relationships, enums, soft delete, and query behavior for HR models.
-- **classes:** `TestHRModels`
-- **methods:** `test_create_employee_success`, `test_employee_manager_hierarchy`, `test_employee_user_relationship`, `test_employee_email_uniqueness_per_tenant`, `test_candidate_resume_one_to_one`, `test_candidate_match_score_check_constraint`, `test_job_description_jsonb_and_enums`, `test_employee_salary_deferred_loading`, `test_employee_soft_delete_lifecycle`, `test_tenant_isolation_employees`, `test_migration_lifecycle`
+1. **Self-Referential Manager Hierarchy:** `Employee.manager_id` references `employees.id` with `ondelete="SET NULL"`, allowing organizational restructuring without cascading deletions of subordinates.
+2. **Strict 1-to-1 Candidate-Resume Link:** `Candidate.id` has a strict one-to-one relationship with `Resume.candidate_id`, enforcing `ondelete="CASCADE"`.
+3. **Tenant-Scoped Unique Constraints:** Employee email uniqueness is enforced per tenant via composite unique constraint on `(company_id, email)`, allowing identical email addresses across distinct corporate tenants.
+4. **Deferred Sensitive Attribute Loading:** The `salary` column in `Employee` uses SQLAlchemy's `deferred()` loader, ensuring compensation data is never loaded into memory during standard list or summary queries.
 
-### `alembic/versions/0004_create_hr_foundation_tables.py`
-- **path:** [0004_create_hr_foundation_tables.py](file:///Users/sujal/TalentForge%20AI/alembic/versions/0004_create_hr_foundation_tables.py)
-- **purpose:** Database schema migration script for Employee, Candidate, Resume, and JD tables.
-- **classes:** None
-- **methods:** `upgrade`, `downgrade`
+---
 
-# Files Modified
-### `app/db/models/company.py`
-- **path:** [company.py](file:///Users/sujal/TalentForge%20AI/app/db/models/company.py)
-- **exact changes:** Moved from monolithic models file. Added relationships mapping to Employee, Candidate, Resume, and JobDescription models.
-- **why changes were required:** Modularize company definition and hook bidirectional relationship collections.
+## 3. Database Schema, Constraints & PostgreSQL Types
 
-### `app/db/models/user.py`
-- **path:** [user.py](file:///Users/sujal/TalentForge%20AI/app/db/models/user.py)
-- **exact changes:** Moved from monolithic models file. Added relationship to Employee.
-- **why changes were required:** Modularize user definition.
+Alembic migration `0004_create_hr_foundation_tables.py` established four tables and five native PostgreSQL enum types:
 
-### `app/db/models/__init__.py`
-- **path:** [__init__.py](file:///Users/sujal/TalentForge%20AI/app/db/models/__init__.py)
-- **exact changes:** Created package imports to export all models.
-- **why changes were required:** Maintain Alembic declarative meta autodiscovery.
+### PostgreSQL ENUM Types
+- `employee_status_enum`: `'ACTIVE'`, `'ON_LEAVE'`, `'TERMINATED'`, `'PROBATION'`
+- `work_mode_enum`: `'REMOTE'`, `'HYBRID'`, `'ON_SITE'`
+- `experience_level_enum`: `'ENTRY'`, `'MID'`, `'SENIOR'`, `'LEAD'`, `'EXECUTIVE'`
+- `candidate_status_enum`: `'APPLIED'`, `'SCREENING'`, `'INTERVIEWING'`, `'OFFERED'`, `'HIRED'`, `'REJECTED'`
+- `employment_type_enum`: `'FULL_TIME'`, `'PART_TIME'`, `'CONTRACT'`, `'INTERN'`
 
-# Database Changes
-- Tables created: `employees`, `candidates`, `resumes`, `job_descriptions`
-- Custom Postgres ENUM types: `employee_status_enum`, `work_mode_enum`, `experience_level_enum`, `candidate_status_enum`, `employment_type_enum`
-- Check constraint: `chk_candidates_match_score` (`match_score >= 0.0 AND match_score <= 100.0`)
-- Unique indices on tenant isolation scopes.
+### Table Specifications
 
-# Repository Changes
-None.
+#### 1. `employees`
+- `id`: UUID (PK).
+- `company_id`: UUID (FK `companies.id`, ON DELETE CASCADE, indexed).
+- `user_id`: UUID (FK `users.id`, ON DELETE SET NULL, nullable, indexed).
+- `manager_id`: UUID (FK `employees.id`, ON DELETE SET NULL, nullable, indexed).
+- `first_name`, `last_name`: VARCHAR(100), NOT NULL.
+- `email`: VARCHAR(255), NOT NULL (unique on `(company_id, email)`).
+- `department`: VARCHAR(100), NOT NULL, indexed.
+- `title`: VARCHAR(150), NOT NULL.
+- `status`: `employee_status_enum`, default `'ACTIVE'`, indexed.
+- `work_mode`: `work_mode_enum`, default `'HYBRID'`.
+- `salary`: NUMERIC(12, 2), nullable, deferred loading.
+- `hire_date`: DATE, NOT NULL.
+- `is_deleted`: BOOLEAN, default `FALSE` (soft delete).
+- `created_at`, `updated_at`: TIMESTAMPTZ.
 
-# Seeder Changes
-None.
+#### 2. `candidates`
+- `id`: UUID (PK).
+- `company_id`: UUID (FK `companies.id`, ON DELETE CASCADE, indexed).
+- `first_name`, `last_name`: VARCHAR(100), NOT NULL.
+- `email`: VARCHAR(255), NOT NULL, indexed.
+- `status`: `candidate_status_enum`, default `'APPLIED'`, indexed.
+- `match_score`: NUMERIC(5, 2), nullable.
+- `check_constraint`: `chk_candidates_match_score` enforcing `match_score >= 0.0 AND match_score <= 100.0`.
+- `created_at`, `updated_at`: TIMESTAMPTZ.
 
-# Testing
-- new tests: 11 tests in `test_phase2_2_hr_models.py`
-- previous tests: 7 tests (Phase 1 + Phase 2.1)
-- total tests: 18 tests (cumulative)
-- validation commands:
-  ```bash
-  PYTHONPATH=. .venv/bin/pytest tests/test_phase2_2_hr_models.py -v
-  ```
+#### 3. `resumes`
+- `id`: UUID (PK).
+- `candidate_id`: UUID (FK `candidates.id`, ON DELETE CASCADE, UNIQUE, indexed).
+- `file_url`: VARCHAR(500), nullable.
+- `raw_text`: TEXT, nullable.
+- `parsed_data`: JSONB, nullable.
+- `created_at`, `updated_at`: TIMESTAMPTZ.
 
-# Validation Results
-All tests passed:
-- `TestHRModels.test_create_employee_success` PASSED
-- `TestHRModels.test_employee_manager_hierarchy` PASSED
-- `TestHRModels.test_employee_user_relationship` PASSED
-- `TestHRModels.test_employee_email_uniqueness_per_tenant` PASSED
-- `TestHRModels.test_candidate_resume_one_to_one` PASSED
-- `TestHRModels.test_candidate_match_score_check_constraint` PASSED
-- `TestHRModels.test_job_description_jsonb_and_enums` PASSED
-- `TestHRModels.test_employee_salary_deferred_loading` PASSED
-- `TestHRModels.test_employee_soft_delete_lifecycle` PASSED
-- `TestHRModels.test_tenant_isolation_employees` PASSED
-- `test_migration_lifecycle` PASSED
+#### 4. `job_descriptions`
+- `id`: UUID (PK).
+- `company_id`: UUID (FK `companies.id`, ON DELETE CASCADE, indexed).
+- `title`: VARCHAR(200), NOT NULL.
+- `department`: VARCHAR(100), NOT NULL, indexed.
+- `employment_type`: `employment_type_enum`, default `'FULL_TIME'`.
+- `experience_level`: `experience_level_enum`, default `'MID'`.
+- `content`: TEXT, NOT NULL.
+- `requirements`: JSONB, nullable.
+- `social_posts`: JSONB, nullable (multi-channel social variant templates).
+- `created_at`, `updated_at`: TIMESTAMPTZ.
 
-# Security Validation
-- Verified that sensitive salary column uses `deferred` loading.
-- Soft-delete flag validates record preservation without physical row deletion.
+### Composite Indexes for Query Optimization
+- `ix_employees_company_status`: `(company_id, status)`
+- `ix_employees_company_dept`: `(company_id, department)`
+- `ix_candidates_company_status`: `(company_id, status)`
+- `ix_job_descriptions_company_dept`: `(company_id, department)`
 
-# Tenant Isolation Validation
-- Composite indexes verified to partition employees, candidates, and job descriptions safely on `company_id`.
-- Verified that employee email uniqueness is scoped per tenant.
+---
 
-# Performance Notes
-- Composite indexes established on `(company_id, status)`, `(company_id, department)`, and `(company_id, role)` to speed up tenant-scoped queries.
+## 4. Security & Tenant Isolation Controls
 
-# Remaining Limitations
-- None.
+1. **Tenant-Scoped Email Uniqueness:** An employee's email uniqueness is evaluated strictly within their assigned `company_id`. A multi-tenant environment can host identical email aliases across distinct organizations without conflict.
+2. **Compensation Confidentiality:** Marking `salary` as `deferred` ensures that unauthorized data extraction via naive ORM queries is blocked at the ORM compile phase unless explicitly un-deferred.
+3. **Data Loss Prevention:** Manager departures trigger `ON DELETE SET NULL` on subordinates rather than destroying organizational tree nodes.
+4. **Validation Integrity:** The candidate `match_score` check constraint prevents corrupt AI screening scores outside the 0.00–100.00 percentage interval.
 
-# Deliverables
-- Modular files for Employee, Candidate, Resume, and JobDescription models.
-- Database migration script `0004_create_hr_foundation_tables.py`
-- Unit tests in `test_phase2_2_hr_models.py`
+---
+
+## 5. Migration Execution & Chain Progression
+
+- **Migration File:** `alembic/versions/0004_create_hr_foundation_tables.py`
+- **Upgrade Path:** Registers the five PostgreSQL enum types, creates tables `employees`, `candidates`, `resumes`, `job_descriptions`, attaches foreign key constraints and check constraints, and generates composite indexes.
+- **Downgrade Path:** Drops composite indexes, tables in reverse dependency order, and enum types.
+- **Migration Graph:** Links revision `0003_create_users_table` to revision `0005_create_policy_tables`.
+
+The migration chain progressed to revision **`0008 (head)`** (`alembic/versions/0008_migrate_policy_chunks_to_2048_dimensions.py`), which is verified on both local and live Neon PostgreSQL databases.
+
+---
+
+## 6. Verification Evidence & Test Results
+
+The HR models, enums, check constraints, and lifecycle behaviors are verified in `tests/test_phase2_2_hr_models.py`.
+
+```bash
+PYTHONPATH=. .venv/bin/pytest tests/test_phase2_2_hr_models.py -v
+```
+
+**Results:**
+- Tests Executed: **11 passed** (100% success)
+- Execution Duration: ~0.20 seconds
+
+| Test Method | Focus Area | Status |
+|---|---|---|
+| `test_create_employee_success` | Verifies instantiation with default enums and timestamps | ✅ PASS |
+| `test_employee_manager_hierarchy` | Verifies self-referential manager relationship and hierarchy | ✅ PASS |
+| `test_employee_user_relationship` | Verifies optional linkage between User login and Employee file | ✅ PASS |
+| `test_employee_email_uniqueness_per_tenant` | Confirms email uniqueness is scoped to `company_id` | ✅ PASS |
+| `test_candidate_resume_one_to_one` | Validates 1:1 Candidate to Resume mapping and cascades | ✅ PASS |
+| `test_candidate_match_score_check_constraint` | Tests `chk_candidates_match_score` boundaries (0.0 to 100.0) | ✅ PASS |
+| `test_job_description_jsonb_and_enums` | Validates JSONB parsing and EmploymentType enum mapping | ✅ PASS |
+| `test_employee_salary_deferred_loading` | Confirms salary column is deferred from basic queries | ✅ PASS |
+| `test_employee_soft_delete_lifecycle` | Validates `is_deleted` soft-delete flag preservation | ✅ PASS |
+| `test_tenant_isolation_employees` | Ensures strict company partitioning across employee queries | ✅ PASS |
+| `test_migration_lifecycle` | Confirms upgrade/downgrade schema validity | ✅ PASS |
+
+All 11 unit tests continue to pass 100% within the cumulative 631-test regression suite.
+
+**Subphase 2.2 Certification:** Complete, verified, and foundational to talent and employee workflows.

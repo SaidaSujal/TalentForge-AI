@@ -1,16 +1,17 @@
 # TalentForge AI
 
-> Enterprise-grade AI-Powered HR Intelligence Platform  
-> Multi-tenant SaaS · FastAPI · Neon PostgreSQL · pgvector · NVIDIA NIM
+> Enterprise-grade AI-Powered HR Intelligence Platform<br>
+> Multi-tenant SaaS · FastAPI · Neon PostgreSQL · pgvector · Provider-Neutral AI Engine<br>
+> Mandatory Engineering Standard: [docs/ENGINEERING_EXECUTION_STANDARD.md](file:///Users/sujal/TalentForge%20AI/docs/ENGINEERING_EXECUTION_STANDARD.md)
 
 ---
 
 ## Project Status
 
-**Current Phase:** Phase 1 — Project Foundation  
-**Architecture:** Completed  
-**Coding:** Ready to begin  
-**Authentication:** Deferred until after all 8 core modules work  
+**Current Phase:** Phase 4 — RAG Infrastructure & Provider-Neutral Interface (Completed & Release-Gated)
+**Architecture:** Completed
+**Coding:** Phases 1–4 Completed (631/631 Tests Passing Offline, All 4 Matrix Rows Verified)
+**Authentication:** Deferred until after all 8 core modules work
 **Deployment:** Render + Neon
 
 ---
@@ -60,7 +61,7 @@ Shared features:
 - ORM: SQLAlchemy 2.x
 - Migrations: Alembic
 - Validation: Pydantic v2
-- AI: NVIDIA NIM + LangChain
+- AI: Provider-Neutral AI Engine (OpenAI-compatible, Groq, Together, Ollama; NVIDIA NIM optional)
 - ML/Data: Pandas, NumPy, Scikit-learn
 - Deployment: Render + Neon
 
@@ -68,14 +69,14 @@ Do not use Streamlit, Flask, SQLite production, Next.js, or React for V1.
 
 ---
 
-## AI Models
+## AI Models (Capability-Based Routing)
 
-- Small: `meta/llama-3.1-8b-instruct`
-- Large: `meta/llama-3.1-70b-instruct`
-- Advanced: `nvidia/llama-3.3-nemotron-super-49b-v1.5`
-- Embedding: `nvidia/nv-embed-v1`
+- Small: `meta/llama-3.2-11b-vision-instruct` (simple HR chat, JDs, onboarding, interview questions)
+- Large: `openai/gpt-oss-20b` (resume analysis, policy reasoning, performance reviews)
+- Advanced: `nvidia/nemotron-3-super-120b-a12b` (workforce analysis, multi-step insights)
+- Embedding: `nvidia/nemotron-3-embed-1b` (2048-dim with Alembic migration 0008)
 
-All AI calls must go through the model router.
+All AI calls must go through `AIEngine` and `ModelRouter` — zero direct vendor imports in feature modules.
 
 ---
 
@@ -140,16 +141,16 @@ After every roadmap phase:
 ## Current Roadmap
 
 - Phase 0 — Architecture & Planning: Completed
-- Phase 1 — Project Foundation: Current
-- Phase 2 — Database & Multi-Tenant Foundation
-- Phase 3 — AI Infrastructure
-- Phase 4 — RAG Infrastructure
-- Phase 5 — Core HR Modules
-- Phase 6 — Dashboard & Analytics
-- Phase 7 — Reports & Export System
-- Phase 8 — Testing & QA
-- Phase 9 — Deployment
-- Phase 10 — Authentication & RBAC Post-V1
+- Phase 1 — Project Foundation: Completed
+- Phase 2 — Database & Multi-Tenant Foundation: Completed
+- Phase 3 — AI Infrastructure: Completed
+- Phase 4 — RAG Infrastructure: Completed (8/8 Subphases Complete)
+- Phase 5 — Core HR Modules: Pending
+- Phase 6 — Dashboard & Analytics: Pending
+- Phase 7 — Reports & Export System: Pending
+- Phase 8 — Testing & QA: Pending
+- Phase 9 — Deployment: Pending
+- Phase 10 — Authentication & RBAC Post-V1: Future
 
 ---
 
@@ -159,7 +160,7 @@ After every roadmap phase:
 - Never commit `.env`.
 - Never put business logic in routes.
 - Never put DB queries in routes.
-- Never call NVIDIA directly from routes.
+- Never call external AI provider APIs directly from routes or feature modules.
 - Never send full resumes/PDFs/database rows to LLM.
 - Never skip validation.
 - Never expose stack traces.

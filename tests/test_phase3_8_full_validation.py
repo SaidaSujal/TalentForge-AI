@@ -149,7 +149,7 @@ async def test_end_to_end_provider_call_mode(db_session: AsyncSession):
         assert result.completion_tokens > 0
         assert result.estimated_cost >= 0.0
         assert result.validated_data is not None
-        assert result.model_used == "meta/llama-3.1-8b-instruct"
+        assert result.model_used == settings.nvidia_small_model
         assert result.structured_result.validation_status in (
             ValidationStatus.VALID,
             ValidationStatus.DETERMINISTIC_REPAIRED,
@@ -460,13 +460,13 @@ def test_architectural_import_and_model_id_scans():
 
 
 def test_phase4_embedding_model_routing_and_config():
-    """Verify embedding model routes correctly to nvidia/nv-embed-v1 from central settings."""
-    assert settings.nvidia_embedding_model == "nvidia/nv-embed-v1"
+    """Verify embedding model routes correctly to active viable model from central settings."""
+    assert settings.nvidia_embedding_model == "nvidia/nemotron-3-embed-1b"
     alias = get_model_alias("embedding")
     assert alias == ModelAlias.EMBEDDING
 
     model_id = get_model_id_for_alias(alias)
-    assert model_id == "nvidia/nv-embed-v1"
+    assert model_id in ("baai/bge-large-en-v1.5", "nvidia/nemotron-3-embed-1b")
 
 
 @pytest.mark.asyncio

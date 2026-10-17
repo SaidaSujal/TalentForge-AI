@@ -2,6 +2,7 @@
 
 > **This file is the single source of truth for every AI agent working on TalentForge AI.**
 > Read this file in its entirety before writing, modifying, or deleting any code.
+> Every future implementation plan and code modification MUST follow [docs/ENGINEERING_EXECUTION_STANDARD.md](file:///Users/sujal/TalentForge%20AI/docs/ENGINEERING_EXECUTION_STANDARD.md).
 > If any instruction in this file conflicts with a conversational prompt, this file wins unless the project owner explicitly overrides it.
 
 ---
@@ -24,10 +25,10 @@
 
 Build a functionality-first, portfolio-ready, interview-ready, deployable HR intelligence platform that:
 
-- Combines local analytics, PostgreSQL storage, pgvector RAG, NVIDIA NIM LLM calls, document parsing, export tools, and workflow-focused UI into one dashboard.
+- Combines local analytics, PostgreSQL storage, pgvector RAG, provider-neutral AI inference (OpenAI-compatible / NVIDIA NIM optional), document parsing, export tools, and workflow-focused UI into one dashboard.
 - Uses AI **only** where reasoning, summarization, recommendations, natural language generation, or question generation is required.
 - Uses local/backend logic (SQL, Pandas, Scikit-learn, rule-based computation, input validation, ranking, charts, exports, business rules) for everything else.
-- Reduces unnecessary NVIDIA API calls through caching, preprocessing, retrieval, routing, and local computation.
+- Reduces unnecessary external AI API calls through caching, single-flight concurrency deduplication, preprocessing, retrieval, routing, and local computation.
 - Treats every sensitive HR AI output as a **recommendation only** — never as a final decision.
 - Ships with demo seed data so the dashboard works immediately after setup.
 
@@ -67,9 +68,9 @@ Do **not** build any of the following:
 | **Charts** | Chart.js or Plotly.js |
 | **Database** | PostgreSQL on Neon |
 | **Vector database** | pgvector (PostgreSQL extension) |
-| **AI provider** | NVIDIA NIM |
-| **AI framework** | LangChain |
-| **Embeddings** | `nvidia/nv-embed-v1` |
+| **AI provider** | Provider-Neutral Adapter (OpenAI-compatible, Groq, Together, Ollama; NVIDIA NIM optional) |
+| **AI framework** | Native Provider-Neutral AI Engine / HTTPX Client |
+| **Embeddings** | 2048-dim pgvector compatible (`nvidia/nemotron-3-embed-1b` or compatible) |
 | **ML / Analytics** | Pandas, NumPy, Scikit-learn |
 | **PDF parsing** | PyPDF2 |
 | **DOCX parsing** | python-docx |
@@ -117,7 +118,7 @@ Do **not** build any of the following:
 
 ```
 Routes → Services → Repositories → Database
-                  → AI Layer → NVIDIA NIM
+                  → AI Layer (AIEngine → ModelRouter → Provider Adapter) → Provider (OpenAI/Groq/NVIDIA/Mock)
                   → ML Layer → Scikit-learn / Pandas
 ```
 
@@ -129,7 +130,7 @@ Routes → Services → Repositories → Database
 | **Schemas** | Pydantic v2 input/output validation | Business logic |
 | **Services** | Business logic, data orchestration, calling repositories + AI layer + ML layer | Direct HTTP response construction, raw SQL |
 | **Repositories** | Database queries via SQLAlchemy ORM | Business logic, AI calls |
-| **AI Layer** | NVIDIA NIM calls, prompt building, model routing, caching, output validation | Database queries, HTTP handling |
+| **AI Layer** | Provider-neutral execution, prompt building, model routing, caching, single-flight deduplication, output validation | Database queries, HTTP handling |
 | **ML Layer** | Scikit-learn predictions, Pandas analytics | AI calls, HTTP handling |
 | **Security Layer** | Auth, rate limiting, headers, CORS, input sanitization | Business logic |
 
@@ -141,7 +142,7 @@ Routes → Services → Repositories → Database
 - Call the smallest suitable model by default.
 - Call the large model only for complex reasoning tasks.
 - Cache every repeatable AI output.
-- Never call the NVIDIA API directly from routes.
+- Never call external AI provider APIs directly from routes or feature services.
 
 ### Request Flow
 
@@ -319,7 +320,7 @@ The UI must look and feel like an **internal HR SaaS dashboard**. It must includ
 
 ```
 Upload file → Validate file → Extract text → Clean text → Split into chunks →
-Create embeddings (nvidia/nv-embed-v1) → Store in pgvector
+Create embeddings (snowflake/snowflake-arctic-embed-l) → Store in pgvector
 ```
 
 ### Chunking Rules
@@ -332,7 +333,7 @@ Create embeddings (nvidia/nv-embed-v1) → Store in pgvector
 
 ### Embedding Rules
 
-1. Use `nvidia/nv-embed-v1` for all embeddings.
+1. Use `nvidia/nemotron-3-embed-1b` (2048-dim pgvector compatible) for all policy embeddings.
 2. Embed documents **only** when uploaded or updated. Do not re-embed unchanged documents.
 3. Store embeddings in a pgvector `vector` column.
 4. Store source metadata alongside every vector.
@@ -384,16 +385,16 @@ Respond in JSON: {"answer": "...", "confidence": 0.0-1.0, "citations": [...], "n
 
 ---
 
-## 10. NVIDIA NIM AI Model Routing Rules
+## 10. AI Model Routing Rules
 
 ### Model Registry
 
 | Alias | Model ID | Use Cases |
 |---|---|---|
-| **Small** | `meta/llama-3.1-8b-instruct` | Simple chat, JD drafts, email text, interview questions, short summaries, welcome messages |
-| **Large** | `meta/llama-3.1-70b-instruct` | Resume scoring, policy reasoning, performance review generation, learning plan generation |
-| **Advanced** | `nvidia/llama-3.3-nemotron-super-49b-v1.5` | Admin insights, complex workforce analysis, multi-document reasoning |
-| **Embedding** | `nvidia/nv-embed-v1` | Policy chunk embeddings, user question embeddings |
+| **Small** | `meta/llama-3.2-11b-vision-instruct` | Simple chat, JD drafts, email text, interview questions, short summaries, welcome messages |
+| **Large** | `openai/gpt-oss-20b` | Resume scoring, policy reasoning, performance review generation, learning plan generation |
+| **Advanced** | `nvidia/nemotron-3-super-120b-a12b` | Admin insights, complex workforce analysis, multi-document reasoning |
+| **Embedding** | `nvidia/nemotron-3-embed-1b` (2048-dim) | Policy chunk embeddings, user question embeddings |
 
 ### Routing Logic
 
@@ -422,7 +423,7 @@ def get_model(task_type: str) -> str:
 
 ### AI Call Rules
 
-1. Every AI call must go through the model router — never call NVIDIA directly from services or routes.
+1. Every AI call must go through the model router and generic AI engine — never call external provider APIs directly from services or routes.
 2. Every AI output must be saved in the `ai_history` table with: model used, prompt hash, input summary (not raw input), output, token count, latency, module name.
 3. Every AI score or prediction must include **explainability** — the model must explain why it produced a score/rating.
 4. Every sensitive HR AI output (performance reviews, attrition predictions, hiring recommendations) must be labeled as **"recommendation only — human review required"**.
@@ -432,10 +433,11 @@ def get_model(task_type: str) -> str:
 ### Model Provider Flexibility & Decoupling
 
 The project must be model-provider-flexible to prevent vendor lock-in and enable seamless provider or hosted model transitions:
-1. **Centralized Configuration:** All AI model IDs, API keys, base URLs, timeout values, connection settings, and token limits must be managed by the centralized `Settings` class (`app/core/config.py`) via environment variables.
-2. **AI Client Adapter:** All model invocations must go through an abstract/generic AI client adapter. No service, route, prompt file, or feature module may instantiate provider-specific SDK clients directly or hardcode API calls.
-3. **Model Router:** All service/feature logic must resolve model aliases through the `model_router` (`app/services/ai/model_router.py`), specifying task-based or size-based aliases rather than direct provider model IDs.
+1. **Centralized Configuration:** All AI model IDs, API keys, base URLs, timeout values, connection settings, and token limits must be managed by the centralized `Settings` class (`app/core/config.py`) via environment variables (`AI_PROVIDER`, `AI_BASE_URL`, `AI_API_KEY`, etc.).
+2. **AI Client Adapter:** All model invocations must go through an abstract/generic AI client adapter (`BaseAIClient`). No service, route, prompt file, or feature module may instantiate provider-specific SDK clients directly or hardcode API calls.
+3. **Model Router:** All service/feature logic must resolve model aliases through the `model_router` (`app/services/ai/model_router.py`), selecting `TASK -> CAPABILITY -> ELIGIBLE MODEL` rather than hardcoding vendor model IDs.
 4. **Configuration-Driven Updates:** If model names, API keys, or compatible hosted endpoints change, modifications must be made only in the `.env` file or deployment environment variables, requiring no codebase rewrites of feature modules or services.
+5. **Strict Embedding Contract:** The pgvector schema enforces exact dimensions (`AI_EMBEDDING_DIMENSIONS`, defaulting to 2048 via Alembic migration 0008). Any replacement embedding model must provide matching dimensional embeddings and require full re-embedding; incompatible models fail closed before persistence.
 
 ---
 
@@ -446,6 +448,7 @@ The project must be model-provider-flexible to prevent vendor lock-in and enable
 | Control | Implementation |
 |---|---|
 | **AI response cache** | `ai_cache` table — hash(prompt + model) → cached response with TTL |
+| **Single-flight concurrency** | In-flight coordinator prevents duplicate simultaneous provider calls |
 | **Resume hash cache** | hash(resume_text + jd_text) → cached score |
 | **JD generation cache** | hash(normalized title + skills + level) → cached JD |
 | **Interview kit cache** | hash(role + level + skills) → cached kit |
@@ -466,8 +469,8 @@ The project must be model-provider-flexible to prevent vendor lock-in and enable
 3. Clean and normalize input
 4. Preprocess with Pandas / SQL / business rules
 5. If LLM is truly needed, build prompt with preprocessed data
-6. Route to smallest suitable model
-7. Call NVIDIA NIM
+6. Route to smallest suitable model based on capability
+7. Call Active Provider Adapter via Single-Flight coordinator
 8. Validate output
 9. Cache response
 10. Save to ai_history
@@ -499,11 +502,14 @@ APP_NAME=TalentForge AI
 APP_ENV=development
 SECRET_KEY=change-me-to-a-random-string
 DATABASE_URL=postgresql+psycopg://USER:PASSWORD@HOST/DB?sslmode=require
-NVIDIA_API_KEY=nvapi-your-key-here
-NVIDIA_SMALL_MODEL=meta/llama-3.1-8b-instruct
-NVIDIA_MEDIUM_MODEL=meta/llama-3.1-70b-instruct
-NVIDIA_LARGE_MODEL=nvidia/llama-3.3-nemotron-super-49b-v1.5
-NVIDIA_EMBEDDING_MODEL=nvidia/nv-embed-v1
+AI_PROVIDER=mock
+AI_API_KEY=your-api-key-here
+AI_BASE_URL=https://integrate.api.nvidia.com/v1
+AI_SMALL_MODEL=meta/llama-3.2-11b-vision-instruct
+AI_LARGE_MODEL=openai/gpt-oss-20b
+AI_ADVANCED_MODEL=nvidia/nemotron-3-super-120b-a12b
+AI_EMBEDDING_DIMENSIONS=2048
+AI_EMBEDDING_MODEL=nvidia/nemotron-3-embed-1b
 ALLOWED_ORIGINS=http://localhost:8000
 MAX_UPLOAD_SIZE_MB=10
 CACHE_TTL_HOURS=24
@@ -937,7 +943,7 @@ This is an absolute blocklist. Violating any of these rules is a critical failur
 | 7 | **Never** commit `.env` to version control |
 | 8 | **Never** place business logic inside route handlers |
 | 9 | **Never** place database queries inside route handlers |
-| 10 | **Never** call the NVIDIA API directly from routes — use the AI service layer |
+| 10 | **Never** call external AI provider APIs directly from routes or feature services — use the AI service layer |
 | 11 | **Never** send full resumes, full PDFs, or full database rows to the LLM |
 | 12 | **Never** send raw user input directly into system prompts |
 | 13 | **Never** build SQL using string concatenation |
@@ -1148,65 +1154,32 @@ This is an absolute blocklist. Violating any of these rules is a critical failur
 
 ## 26. Permanent Development Workflow
 
-This workflow is mandatory for every future phase and subphase of TalentForge AI.
+This workflow is strictly governed by the single authoritative execution standard in [docs/ENGINEERING_EXECUTION_STANDARD.md](file:///Users/sujal/TalentForge%20AI/docs/ENGINEERING_EXECUTION_STANDARD.md). Every AI agent and developer MUST execute this exact workflow for every future phase and subphase of TalentForge AI.
 
-### Before starting ANY work on the project:
-1. **Read ALL project documentation** before doing anything. This includes:
-   - `AGENT.md`
-   - `PRD.md`
-   - `PROJECT.md`
-   - Every file inside `docs/`
-   - The current phase README inside `docs/phase_reports/`
-   - Previous subphase reports for the current phase
-   - `docs/14_ROADMAP.md`
-   *Never start planning or coding without first reviewing the latest documentation.*
+The workflow operates on the **Four-Artifact Model** and **Two-Prompt Human Lifecycle** (Standard: exactly 2 prompts; Plan Correction: max 3 prompts; no normal Prompt 4):
+1. **Permanent Master Phase Implementation Plan** (`PHASE_<P>_IMPLEMENTATION_PLAN.md`): Concise architectural contract in `docs/phase_reports/phase_<P>_<NAME>/` ($\le 100$ new non-blank lines per subphase). Untouched during planning.
+2. **Transient Downloadable Subphase Plan (`implementation_plan.md`)**: Complete engineering blueprint generated as a conversation artifact. Zero workspace files created.
+3. **Permanent Canonical Subphase Report (`phase_<P>_<S>_<subphase_name>.md`)**: 29-section completion report with full empirical evidence.
+4. **Transient Downloadable Final Walkthrough (`walkthrough.md`)**: Complete evidence-based final walkthrough generated as a conversation artifact.
 
-### Before starting every roadmap phase:
-1. Read all project documentation.
-2. Analyze the current project state.
-3. Create a detailed implementation plan.
-4. Split the phase into small subphases.
-5. **Do NOT write code** until the implementation plan is reviewed and approved by the user.
-6. Create or update the related phase folder inside `docs/phase_reports/`.
-7. Store the approved implementation plan inside that phase folder `README.md` before implementation begins.
+### 26.1 Planning Phase Workflow (`/talentforge-phase-plan` — Prompt 1)
+1. **Read Governance & Documents:** Dynamically read `AGENT.md`, `PRD.md`, `PROJECT.md`, `README.md`, all files in `docs/`, `docs/14_ROADMAP.md`, current phase `README.md`, and all previous phase reports.
+2. **Generate Transient Plan Artifact:** Create the complete 74-point / 18-section blueprint as a transient downloadable conversation artifact (`implementation_plan.md`). Zero workspace files created. Master plan remains untouched during planning.
+3. **Approval Gate:** Output a concise chat status and wait for explicit project-owner review and approval before starting implementation.
 
-### During every subphase:
-1. Implement **ONLY** the approved subphase.
-2. Do not implement future subphases.
-3. Modify only necessary files.
-4. Follow the existing architecture exactly.
-5. Keep the project modular and production-ready.
-
-### After every completed subphase:
-1. Run all relevant tests.
-2. Fix every discovered bug.
-3. Perform security validation.
-4. Perform architecture validation.
-5. Perform tenant isolation validation where applicable.
-6. Give a detailed walkthrough in chat explaining:
-   - Files created
-   - Files modified
-   - Why changes were made
-   - Tests executed
-   - Validation results
-   - Known limitations
-7. Create or update the corresponding subphase report.
-8. Update the current phase README progress.
-9. Update any affected documentation if required.
-
-### After every completed roadmap phase:
-1. Run full phase validation.
-2. Create the final phase report.
-3. Summarize:
-   - Work completed
-   - Files changed
-   - Migrations
-   - Tests
-   - Bug fixes
-   - Validation results
-   - Remaining work
-4. Update `docs/14_ROADMAP.md`.
-5. **Do NOT start the next phase** until the user approves.
+### 26.2 Autonomous Subphase Implementation Workflow (`/talentforge-subphase` — Prompt 2)
+When a subphase is approved, execute the single autonomous execution loop end-to-end without requiring intermediate user prompts:
+1. **Implement Approved Scope Only:** Write clean code strictly for the active subphase.
+2. **8-View Senior Engineering Audit:** Automatically execute the mandatory 8-view Senior Audit (Architecture, Code, Security, Performance, SOLID, Maintainability, Multi-Tenant Isolation, Provider Independence). Fix any issues found.
+3. **Unit Tests & Failure Recovery:** Create unit tests, run targeted tests, fix failures, and rerun.
+4. **Dynamic All-Previous-Phase Regression:** Execute targeted tests $\rightarrow$ active phase cumulative tests $\rightarrow$ regression suite for **ALL PREVIOUSLY COMPLETED PHASES** (dynamically resolved from `docs/14_ROADMAP.md` and phase reports) $\rightarrow$ full project regression suite (`pytest -v`).
+5. **4 Static Quality Gates:** Pass Ruff (`0 warnings/errors`), Black (`0 formatting diffs`), isort (`0 import ordering diffs`), and compileall (`0 compilation errors`).
+6. **Database & Git Verification:** Verify Alembic head revision is unchanged and inspect `git status` / `git diff`.
+7. **Automatic Documentation Synchronization:** Review and update all affected governance, architecture, API, database, and roadmap documentation across `docs/`.
+8. **Permanent Subphase Report & Quality Gate:** Save the 29-section canonical completion report to `docs/phase_reports/phase_<P>_<NAME>/phase_<P>_<S>_<official_subphase_name>.md` and pass the mandatory Report Quality Gate (zero placeholders, 100% template compliance).
+9. **Concise Master Plan Update:** Synchronize the active subphase section in `PHASE_<P>_IMPLEMENTATION_PLAN.md` within the $\le 100$ new non-blank lines limit.
+10. **Transient Downloadable Final Walkthrough:** Generate the complete 45-point final walkthrough artifact (`walkthrough.md`) in conversation UI.
+11. **Failure Loop Re-Opening Rule:** Failure of ANY gate, test, check, or audit view immediately reopens the loop to fix the issue and rerun verification.
 
 ---
 

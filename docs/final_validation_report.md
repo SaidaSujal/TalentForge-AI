@@ -1,5 +1,8 @@
 # TalentForge AI — Phase 2 Final Validation Report
 
+> [!NOTE]
+> **Historical Phase 2 Record:** This document records the historical completion and validation of Phase 2 (Database & Multi-Tenant Foundation, completed 2026-07-12). For current project status and Phase 4 completion, see [PROJECT.md](../PROJECT.md) and [phase_4_final_report.md](phase_reports/phase_4_rag_infrastructure/phase_4_final_report.md).
+
 ## 1. Executive Summary
 This report summarizes the end-to-end validation of the **TalentForge AI** Phase 2 codebase. Every component, including models, schemas, repositories, migrations, formatting, and seeder logic, has been thoroughly inspected. All automated tests pass successfully, and the database schema is aligned with ORM model metadata.
 

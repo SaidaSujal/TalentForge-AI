@@ -1,10 +1,35 @@
 """
 TalentForge AI — AI Services Package
-Handles model routing, NVIDIA NIM client, prompt templates, response caching, and structured output validation.
+Handles model routing, provider adapters, prompt templates, single-flight concurrency,
+response caching, and structured output validation.
 """
 
+from app.services.ai.contracts import (
+    AICompletionResponse,
+    AIEmbeddingResponse,
+    BaseAIClient,
+    ProviderConfig,
+    ProviderStatus,
+)
+from app.services.ai.errors import (
+    AIAuthError,
+    AIDimensionMismatchError,
+    AIEndpointUnavailableError,
+    AIEntitlementError,
+    AIInvalidRequestError,
+    AIModelUnavailableError,
+    AIProviderError,
+    AIQuotaExhaustedError,
+    AIRateLimitError,
+    AIResponseError,
+    AITimeoutError,
+    AITransientUpstreamError,
+    is_transient_error,
+    normalize_provider_error,
+)
 from app.services.ai.model_router import (
     AIClientFactory,
+    CapabilityTier,
     ModelAlias,
     ModelRouter,
     model_router,
@@ -33,7 +58,21 @@ from app.services.ai.prompts import (
     get_prompt_template,
     list_templates,
 )
-from app.services.ai.registry import ModelCapabilities, ModelProviderRegistry
+from app.services.ai.registry import (
+    EndpointCompatibility,
+    EntitlementStatus,
+    LiveValidationStatus,
+    ModelCapabilities,
+    ModelCatalogStatus,
+    ModelOperationalState,
+    ModelProviderRegistry,
+    TaskCapability,
+)
+from app.services.ai.single_flight import (
+    SingleFlightCoordinator,
+    build_single_flight_key,
+    single_flight_coordinator,
+)
 from app.services.ai.validation import (
     AIStructuredValidator,
     ConfidenceMetadata,
@@ -60,11 +99,40 @@ __all__ = [
     "ExecutionMode",
     "EngineResult",
     "ModelAlias",
+    "CapabilityTier",
     "ModelRouter",
     "model_router",
     "AIClientFactory",
+    "BaseAIClient",
+    "ProviderConfig",
+    "ProviderStatus",
+    "AICompletionResponse",
+    "AIEmbeddingResponse",
+    "AIProviderError",
+    "AIAuthError",
+    "AIEntitlementError",
+    "AIModelUnavailableError",
+    "AIEndpointUnavailableError",
+    "AIInvalidRequestError",
+    "AIRateLimitError",
+    "AIQuotaExhaustedError",
+    "AITimeoutError",
+    "AITransientUpstreamError",
+    "AIResponseError",
+    "AIDimensionMismatchError",
+    "normalize_provider_error",
+    "is_transient_error",
+    "SingleFlightCoordinator",
+    "single_flight_coordinator",
+    "build_single_flight_key",
     "ModelCapabilities",
+    "ModelOperationalState",
     "ModelProviderRegistry",
+    "ModelCatalogStatus",
+    "EndpointCompatibility",
+    "EntitlementStatus",
+    "LiveValidationStatus",
+    "TaskCapability",
     "PromptTemplate",
     "get_prompt_template",
     "list_templates",

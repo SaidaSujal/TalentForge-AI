@@ -13,9 +13,12 @@ Run via:
 from __future__ import annotations
 
 import asyncio
+import os
 import sys
 import time
 import uuid
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from app.core.config import settings
 from app.db.models import Company, User
@@ -46,7 +49,11 @@ async def run_offline_health_check() -> bool:
     # Step 1: Central Settings & Configuration
     try:
         assert settings.app_name == "TalentForge AI"
-        assert settings.nvidia_embedding_model == "nvidia/nv-embed-v1"
+        assert settings.nvidia_embedding_model in (
+            "nvidia/nemotron-3-embed-1b",
+            "snowflake/snowflake-arctic-embed-l",
+            "baai/bge-large-en-v1.5",
+        )
         log_step("Central Settings & Model Config", True, f"app={settings.app_name}")
     except Exception as e:
         log_step("Central Settings & Model Config", False, str(e))

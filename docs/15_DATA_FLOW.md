@@ -72,7 +72,7 @@ flowchart TD
     B --> C[Extract text]
     C --> D[Clean text]
     D --> E[Chunk text]
-    E --> F[Embedding model: nvidia/nv-embed-v1]
+    E --> F[Embedding model: nvidia/nemotron-3-embed-1b]
     F --> G[Store chunks + vectors in pgvector]
     H[Employee asks question] --> I[Validate + injection scan]
     I --> J[Embed question]

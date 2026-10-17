@@ -14,14 +14,21 @@ Do not hardcode secrets.
 Do not enable debug mode.  
 Do not use wildcard CORS.
 ## Environment Variables
-`DATABASE_URL`  
-`NVIDIA_API_KEY`  
-`JWT_SECRET_KEY`  
-`APP_ENV`  
-`FRONTEND_URL`  
-`CORS_ORIGINS`  
-`MAX_UPLOAD_MB`  
-`LLM_RATE_LIMIT`
+- `DATABASE_URL` (PostgreSQL connection string)
+- `AI_PROVIDER` (e.g. `openai_compatible`, `nvidia`, `mock`)
+- `AI_API_KEY` (Unified API key for provider; fallback `NVIDIA_API_KEY`)
+- `AI_BASE_URL` (Provider endpoint; fallback `NVIDIA_BASE_URL`)
+- `AI_SMALL_MODEL`, `AI_LARGE_MODEL`, `AI_ADVANCED_MODEL`, `AI_EMBEDDING_MODEL`
+- `AI_BACKUP_SMALL_MODEL`, `AI_BACKUP_LARGE_MODEL`, `AI_BACKUP_ADVANCED_MODEL`, `AI_ENABLE_BACKUP_CHAT_FALLBACK`
+- `AI_EMBEDDING_DIMENSIONS` (default: 2048)
+- `AI_TIMEOUT_SECONDS` (default: 15)
+- `AI_MAX_RETRIES` (default: 0)
+- `JWT_SECRET_KEY`
+- `APP_ENV` (development / test / production)
+- `FRONTEND_URL`
+- `CORS_ORIGINS`
+- `MAX_UPLOAD_MB` (default: 10)
+- `LLM_RATE_LIMIT` (e.g. 10/minute)
 ## Build Command
 `pip install -r requirements.txt`
 ## Start Command

@@ -23,11 +23,20 @@ from typing import Any, Dict, Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.core.errors import PromptInjectionViolationError
+from app.core.errors import (
+    AIAuthError,
+    AIEntitlementError,
+    AIModelUnavailableError,
+    AIRateLimitError,
+    AIServiceError,
+    AITimeoutError,
+    PromptInjectionViolationError,
+)
 from app.db.repositories.ai_cache import AICacheRepository
 from app.db.repositories.ai_history import AIHistoryRepository
 from app.db.repositories.audit import AuditRepository
-from app.services.ai.contracts import BaseAIClient
+from app.services.ai.contracts import AIEmbeddingResponse, BaseAIClient
+from app.services.ai.errors import AIDimensionMismatchError
 from app.services.ai.model_router import AIClientFactory, ModelAlias, model_router
 from app.services.ai.preprocessing import (
     AINecessityEvaluator,
@@ -37,6 +46,11 @@ from app.services.ai.preprocessing import (
 )
 from app.services.ai.pricing import PricingRegistry
 from app.services.ai.prompts import PromptGuard, get_prompt_template
+from app.services.ai.registry import ModelProviderRegistry
+from app.services.ai.single_flight import (
+    build_single_flight_key,
+    single_flight_coordinator,
+)
 from app.services.ai.validation import (
     AIStructuredValidator,
     SchemaRegistry,
@@ -141,6 +155,28 @@ def build_cache_key(
         f"{preprocessing_version}::{output_schema_version}::{prompt_hash}"
     )
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def is_eligible_for_backup_fallback(exc: Exception) -> bool:
+    """
+    Classify failure for backup fallback eligibility.
+    Authentication errors (401), authorization errors (403), rate limits (429),
+    and dimension mismatches fail immediately without fallback.
+    Transient network errors, timeouts, and retired/unavailable models are eligible.
+    """
+    if isinstance(
+        exc,
+        (
+            AIAuthError,
+            AIEntitlementError,
+            AIRateLimitError,
+            AIDimensionMismatchError,
+        ),
+    ):
+        return False
+    if isinstance(exc, (AITimeoutError, AIModelUnavailableError, AIServiceError)):
+        return True
+    return False
 
 
 class AIEngine:
@@ -512,14 +548,65 @@ class AIEngine:
                     structured_result=struct_res,
                 )
 
-        # ─── PATH B2: PROVIDER ADAPTER EXECUTION ──────────────────────────────
-        client: BaseAIClient = AIClientFactory.get_active_client(provider_config)
+        # ─── PATH B2: PROVIDER ADAPTER EXECUTION (WITH SINGLE-FLIGHT CONCURRENCY) ─
+        sf_key = build_single_flight_key(
+            company_id=company_id,
+            operation="embedding" if alias == ModelAlias.EMBEDDING else "completion",
+            task_or_model=f"{task_type}:{model_id}",
+            normalized_key=cache_key,
+        )
+
+        async def _invoke_provider_flight() -> Any:
+            client: BaseAIClient = AIClientFactory.get_active_client(provider_config)
+            if alias == ModelAlias.EMBEDDING:
+                return await client.generate_embeddings(
+                    model_id=model_id,
+                    text=compiled_prompt,
+                )
+            else:
+                try:
+                    return await client.generate_completion(
+                        model_id=model_id,
+                        prompt=compiled_prompt,
+                        max_tokens=max_tokens,
+                    )
+                except Exception as primary_exc:
+                    backup_route = model_router.resolve_backup_chat_route(task_type)
+                    if backup_route is not None and is_eligible_for_backup_fallback(
+                        primary_exc
+                    ):
+                        b_alias, b_model_id, b_config = backup_route
+                        if b_model_id != model_id:
+                            logger.warning(
+                                "Primary model '%s' failed (%s); falling back to approved backup model '%s' for task '%s'.",
+                                model_id,
+                                type(primary_exc).__name__,
+                                b_model_id,
+                                task_type,
+                            )
+                            b_client = AIClientFactory.get_active_client(b_config)
+                            backup_resp = await b_client.generate_completion(
+                                model_id=b_model_id,
+                                prompt=compiled_prompt,
+                                max_tokens=max_tokens,
+                            )
+                            if hasattr(backup_resp, "metadata") and isinstance(
+                                backup_resp.metadata, dict
+                            ):
+                                backup_resp.metadata["fallback_used"] = True
+                                backup_resp.metadata["fallback_model"] = b_model_id
+                                backup_resp.metadata["primary_failure"] = type(
+                                    primary_exc
+                                ).__name__
+                            return backup_resp
+                    raise primary_exc
+
+        flight_resp = await single_flight_coordinator.execute(
+            sf_key, _invoke_provider_flight
+        )
 
         if alias == ModelAlias.EMBEDDING:
-            embed_resp = await client.generate_embeddings(
-                model_id=model_id,
-                text=compiled_prompt,
-            )
+            embed_resp = flight_resp
             response_text = json.dumps(embed_resp.embedding)
             prompt_tokens = embed_resp.prompt_tokens
             completion_tokens = 0
@@ -527,11 +614,7 @@ class AIEngine:
             is_usage_est = embed_resp.is_usage_estimated
             raw_resp_obj = embed_resp
         else:
-            comp_resp = await client.generate_completion(
-                model_id=model_id,
-                prompt=compiled_prompt,
-                max_tokens=max_tokens,
-            )
+            comp_resp = flight_resp
             response_text = comp_resp.text
             prompt_tokens = comp_resp.prompt_tokens
             completion_tokens = comp_resp.completion_tokens
@@ -550,6 +633,13 @@ class AIEngine:
             execution_mode=ExecutionMode.PROVIDER_CALL.value,
             local_metrics={},
         )
+
+        if (
+            alias != ModelAlias.EMBEDDING
+            and getattr(comp_resp, "metadata", None)
+            and comp_resp.metadata.get("fallback_used")
+        ):
+            model_id = str(comp_resp.metadata.get("fallback_model", model_id))
 
         # Calculate cost via PricingRegistry
         pricing_res = PricingRegistry.get_cost_estimate(
@@ -591,6 +681,14 @@ class AIEngine:
             "human_review_reason": struct_res.human_review.human_review_reason,
             "raw_text_hash": struct_res.raw_text_hash,
         }
+        if (
+            alias != ModelAlias.EMBEDDING
+            and getattr(comp_resp, "metadata", None)
+            and comp_resp.metadata.get("fallback_used")
+        ):
+            metadata["fallback_used"] = True
+            metadata["fallback_model"] = comp_resp.metadata.get("fallback_model")
+            metadata["primary_failure"] = comp_resp.metadata.get("primary_failure")
 
         # Step 8: Savepoint-Isolated Cache & History Persistence
         # A. AICache Upsert — CRITICAL SAFETY INVARIANT 8: Invalid output is NEVER cached!
@@ -677,6 +775,52 @@ class AIEngine:
             validated_data=struct_res.validated_data,
             structured_result=struct_res,
         )
+
+    async def generate_embeddings(
+        self,
+        text: str,
+        company_id: uuid.UUID | str,
+        task_type: str = "embedding",
+        client: Optional[BaseAIClient] = None,
+        **kwargs: Any,
+    ) -> AIEmbeddingResponse:
+        """
+        Unified provider-neutral embedding generation through ModelRouter.
+        Enforces tenant isolation, single-flight concurrency, and strict
+        pgvector schema dimension validation.
+        """
+        alias, model_id, provider_config = model_router.resolve_route(task_type)
+        active_client = client or AIClientFactory.get_active_client(provider_config)
+
+        text_hash = hashlib.sha256(text.encode("utf-8")).hexdigest()
+        sf_key = build_single_flight_key(
+            company_id=company_id,
+            operation="embedding",
+            task_or_model=f"{task_type}:{model_id}",
+            normalized_key=text_hash,
+        )
+
+        caps = ModelProviderRegistry.get_capabilities(model_id)
+        expected_dim = (
+            caps.embedding_dimensions
+            if caps and caps.embedding_dimensions is not None
+            else getattr(settings, "ai_embedding_dimensions", 1024)
+        )
+
+        async def _embed_flight() -> AIEmbeddingResponse:
+            resp = await active_client.generate_embeddings(
+                model_id=model_id, text=text, **kwargs
+            )
+            if len(resp.embedding) != expected_dim:
+                raise AIDimensionMismatchError(
+                    expected=expected_dim,
+                    got=len(resp.embedding),
+                    provider=provider_config.provider_name,
+                    model_id=model_id,
+                )
+            return resp
+
+        return await single_flight_coordinator.execute(sf_key, _embed_flight)
 
 
 # Module-level singleton instance

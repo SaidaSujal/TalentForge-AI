@@ -39,10 +39,12 @@ AI Usage: `/api/v1/ai-usage`
 `GET /candidates/{candidate_id}`  
 `PATCH /candidates/{candidate_id}/status`
 ## Policy RAG APIs
-`POST /policies/upload`  
-`GET /policies`  
-`DELETE /policies/{policy_id}`  
-`POST /chatbot/ask`
+`POST /policies/upload` — Upload and index PDF/DOCX policy document (Rate limit: 5/min)
+`GET /policies` — List tenant policy documents with pagination and filtering (Rate limit: 20/min)
+`GET /policies/unanswered` — List unanswered policy queries flagged for HR review (Rate limit: 20/min)
+`GET /policies/{document_id}` — Get document metadata and chunk breakdown (Rate limit: 20/min)
+`DELETE /policies/{document_id}` — Soft-delete policy document and associated chunks (Rate limit: 20/min)
+`POST /policies/chat` — Grounded policy chatbot Q&A with verified citations (Rate limit: 10/min)
 ## HR Feature APIs
 `POST /jobs/generate`  
 `POST /onboarding/generate`  
