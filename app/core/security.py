@@ -103,13 +103,30 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         response.headers["Permissions-Policy"] = (
             "camera=(), microphone=(), geolocation=()"
         )
+        style_src = "'self' 'unsafe-inline' cdn.tailwindcss.com fonts.googleapis.com"
+        is_docs_route = (not settings.is_production) and request.url.path in {
+            "/api/docs",
+            "/api/redoc",
+        }
+        if not settings.is_production:
+            # Allow Swagger UI stylesheet in non-production where /api/docs is mounted
+            style_src += " cdn.jsdelivr.net"
+        script_src = (
+            "'self' 'unsafe-inline' cdn.jsdelivr.net"
+            if is_docs_route
+            else "'self' cdn.tailwindcss.com"
+        )
         response.headers["Content-Security-Policy"] = (
             "default-src 'self'; "
-            "script-src 'self' 'unsafe-inline' cdn.jsdelivr.net cdn.tailwindcss.com; "
-            "style-src 'self' 'unsafe-inline' cdn.tailwindcss.com fonts.googleapis.com; "
+            f"script-src {script_src}; "
+            f"style-src {style_src}; "
             "font-src 'self' fonts.gstatic.com; "
             "img-src 'self' data:; "
-            "connect-src 'self';"
+            "connect-src 'self'; "
+            "frame-ancestors 'none'; "
+            "object-src 'none'; "
+            "base-uri 'self'; "
+            "form-action 'self';"
         )
         # HSTS only in production — avoids breaking local HTTPS-free dev
         if settings.is_production:

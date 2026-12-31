@@ -85,7 +85,7 @@ class PolicyChunkResponse(BaseModel):
     token_count: Optional[int] = Field(
         None, ge=0, description="Approximate token count"
     )
-    content: str = Field(..., description="Raw text content of the chunk")
+    content: str = Field(..., repr=False, description="Raw text content of the chunk")
 
 
 class PolicyDocumentDetailResponse(PolicyDocumentResponse):
@@ -104,7 +104,7 @@ class UnansweredQuestionResponse(BaseModel):
     """
 
     id: uuid.UUID = Field(..., description="Unique audit log entry UUID")
-    query: str = Field(..., description="Question submitted by user")
+    query: str = Field(..., repr=False, description="Question submitted by user")
     refusal_reason: Optional[str] = Field(
         None, description="Reason why question could not be answered"
     )

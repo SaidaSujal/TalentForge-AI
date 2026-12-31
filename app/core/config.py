@@ -42,10 +42,10 @@ class Settings(BaseSettings):
     # ── AI Model Configuration (Canonical & Provider-Agnostic) ────────────────
     # Primary model IDs mapped by logical tier. Canonical AI_* settings take
     # strict precedence over any legacy provider-specific settings.
-    ai_small_model: str = "meta/llama-3.2-11b-vision-instruct"
-    ai_large_model: str = "openai/gpt-oss-20b"
-    ai_advanced_model: str = "nvidia/nemotron-3-super-120b-a12b"
-    ai_embedding_model: str = "nvidia/nemotron-3-embed-1b"
+    ai_small_model: str = "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning"
+    ai_large_model: str = "nvidia/nemotron-3.5-lightning-30b-a3b"
+    ai_advanced_model: str = "nvidia/nemotron-3.5-super-vl-120b-a12b"
+    ai_embedding_model: str = "nvidia/nemotron-3.5-embed-1b"
     ai_embedding_dimensions: int = (
         2048  # Database vector dimension: 2048 (post-migration 0008) or 1024 (legacy)
     )
@@ -64,10 +64,10 @@ class Settings(BaseSettings):
     # Canonical AI_* configuration takes absolute precedence over NVIDIA_* settings.
     nvidia_api_key: str = ""
     nvidia_base_url: str = "https://integrate.api.nvidia.com/v1"
-    nvidia_small_model: str = "meta/llama-3.2-11b-vision-instruct"
-    nvidia_large_model: str = "openai/gpt-oss-20b"
-    nvidia_advanced_model: str = "nvidia/nemotron-3-super-120b-a12b"
-    nvidia_embedding_model: str = "nvidia/nemotron-3-embed-1b"
+    nvidia_small_model: str = "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning"
+    nvidia_large_model: str = "nvidia/nemotron-3.5-lightning-30b-a3b"
+    nvidia_advanced_model: str = "nvidia/nemotron-3.5-super-vl-120b-a12b"
+    nvidia_embedding_model: str = "nvidia/nemotron-3.5-embed-1b"
 
     # ── Canonical AI Provider Infrastructure Settings ─────────────────────────
     ai_provider: str = "mock"
@@ -81,7 +81,7 @@ class Settings(BaseSettings):
     ai_backoff_factor: float = 2.0
     ai_max_tokens_budget: int = 4096
     ai_max_tokens_small: int = 1024
-    ai_max_tokens_large: int = 2048
+    ai_max_tokens_large: int = 4096
     ai_max_tokens_advanced: int = 4096
 
     @model_validator(mode="after")
@@ -90,11 +90,6 @@ class Settings(BaseSettings):
             "mock",
             "nvidia",
             "openai_compatible",
-            "openai",
-            "groq",
-            "together",
-            "openrouter",
-            "ollama",
         }
         provider = self.ai_provider.lower()
         if provider not in allowed_providers:

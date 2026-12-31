@@ -18,7 +18,6 @@ import sys
 import uuid
 
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Company
 from app.db.session import AsyncSessionLocal
@@ -43,8 +42,8 @@ async def main() -> int:
     )
     parser.add_argument(
         "--model",
-        default="nvidia/nemotron-3-embed-1b",
-        help="Target embedding model (default: nvidia/nemotron-3-embed-1b).",
+        default="nvidia/nemotron-3.5-embed-1b",
+        help="Target embedding model (default: nvidia/nemotron-3.5-embed-1b).",
     )
     parser.add_argument(
         "--dimensions",
@@ -99,8 +98,10 @@ async def main() -> int:
 
         if args.verify_only:
             logger.info("Executing consistency scan...")
-            is_consistent, report = await service.verify_tenant_vector_space_consistency(
-                session, tenant_uuid, args.model, args.dimensions
+            is_consistent, report = (
+                await service.verify_tenant_vector_space_consistency(
+                    session, tenant_uuid, args.model, args.dimensions
+                )
             )
             logger.info(
                 "Consistency report: consistent=%s, total=%d, inconsistencies=%d",

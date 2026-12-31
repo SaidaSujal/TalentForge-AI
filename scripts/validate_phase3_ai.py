@@ -50,6 +50,7 @@ async def run_offline_health_check() -> bool:
     try:
         assert settings.app_name == "TalentForge AI"
         assert settings.nvidia_embedding_model in (
+            "nvidia/nemotron-3.5-embed-1b",
             "nvidia/nemotron-3-embed-1b",
             "snowflake/snowflake-arctic-embed-l",
             "baai/bge-large-en-v1.5",

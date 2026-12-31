@@ -287,7 +287,7 @@ _TEMPLATES_REGISTRY: Final[Dict[str, PromptTemplate]] = {
         input_variables=["skills_gap", "target_role"],
         version="1.0",
         description="Generates learning courses plans.",
-        is_hr_sensitive=False,
+        is_hr_sensitive=True,
     ),
     "onboarding_plan": PromptTemplate(
         template_str=ONBOARDING_PLAN_TEMPLATE,
@@ -301,7 +301,7 @@ _TEMPLATES_REGISTRY: Final[Dict[str, PromptTemplate]] = {
         input_variables=["job_title", "skills_list"],
         version="1.0",
         description="Generates structured interview kits.",
-        is_hr_sensitive=False,
+        is_hr_sensitive=True,
     ),
     "workforce_analysis": PromptTemplate(
         template_str=WORKFORCE_ANALYSIS_TEMPLATE,

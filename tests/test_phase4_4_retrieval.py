@@ -1107,3 +1107,30 @@ class TestRetrievalSecurityAndTenantIsolation:
         assert hasattr(ctx, "total_chunks")
         assert hasattr(ctx, "total_tokens")
         assert ctx.has_sufficient_evidence is False
+
+    @pytest.mark.asyncio
+    async def test_ai_dimension_mismatch_error_maps_to_invalid_vector_dimension_error(
+        self, db_session: AsyncSession
+    ):
+        """Regression test for retrieval.py:317 ensuring AIDimensionMismatchError.got maps cleanly."""
+        from app.core.errors import AIDimensionMismatchError
+
+        company = await create_test_tenant(db_session, "dim_mismatch_got")
+
+        class BadDimEngine:
+            async def generate_embeddings(self, *args, **kwargs):
+                raise AIDimensionMismatchError(
+                    expected=2048,
+                    got=1024,
+                    provider="nvidia",
+                    model_id="nvidia/nemotron-3.5-embed-1b",
+                )
+
+        engine = PolicyRetrievalEngine(ai_engine=BadDimEngine())
+        with pytest.raises(InvalidVectorDimensionError, match="exactly 2048, got 1024"):
+            await engine.retrieve_context(
+                db=db_session,
+                company_id=company.id,
+                query="What is the bereavement policy?",
+                query_vector=None,
+            )

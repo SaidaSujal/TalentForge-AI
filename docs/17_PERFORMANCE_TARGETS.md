@@ -81,13 +81,12 @@ These are engineering targets, not strict guarantees. They guide implementation,
 - Use SQL aggregation for dashboard metrics.
 - Use Pandas only after scoped data retrieval.
 
-## Render + Neon Considerations
+## Render + Neon Considerations (Target — Phase 9 Pending)
 
-- Render free tier may spin down when idle.
-- First request after spin-down may be slow.
-- Do not perform heavy work at startup.
-- Run migrations manually or via controlled deployment step.
-- Keep connection pooling conservative for Neon.
+- Render free tier may spin down idle services; first request after spin-down may be slow.
+- Avoid heavy work or embedding/indexing at startup.
+- Run migrations via controlled deployment step (direct non-pooled Neon URL recommended).
+- Keep connection pooling conservative for Neon (`app/db/session.py`: `pool_size=5`, `max_overflow=10`, `pool_pre_ping=True`, `pool_recycle=1800`).
 
 ## Frontend Performance Rules
 

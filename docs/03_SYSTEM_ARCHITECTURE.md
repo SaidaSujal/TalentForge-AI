@@ -28,8 +28,8 @@ Input → validation → cleaning → local processing → prompt builder → mo
 Upload policy → parse text → chunk text → embed chunks → store vectors → retrieve top chunks → ask LLM → answer with sources
 ## Deployment View
 Browser UI runs client-side.  
-FastAPI backend runs on Render/Railway.  
-PostgreSQL runs on Neon.  
+FastAPI backend targets Render Web Service (`render.yaml` — Phase 9 Pending, not yet deployed; Vercel previously considered and revoked).  
+PostgreSQL runs on Neon (`pgvector`, Alembic `0008 (head)`).  
 Configured AI model provider (e.g., NVIDIA NIM or alternative) handles LLM and embeddings.  
 File uploads are temporary and deleted after processing.
 ## Architecture Rules

@@ -1,12 +1,12 @@
 # Phase 4 — RAG Infrastructure
 
 ## Phase Objective
-Implement an enterprise-grade Retrieval-Augmented Generation (RAG) system for HR policies. The system supports document ingestion (PDF, Word DOCX), text parsing and cleaning, optimized semantic chunking strategies (500–800 characters, 80–120 overlap), embedding generation via `nvidia/nemotron-3-embed-1b` (2048 dimensions, Alembic migration 0008), vector indexing using pgvector `halfvec(2048)` HNSW cosine index, similarity search, context retrieval, citation mapping, grounded policy chatbot Q&A (`openai/gpt-oss-20b`), deterministic safe refusal when context is insufficient, and tenant-isolated API routes.
+Implement an enterprise-grade Retrieval-Augmented Generation (RAG) system for HR policies. The system supports document ingestion (PDF, Word DOCX), text parsing and cleaning, optimized semantic chunking strategies (500–800 characters, 80–120 overlap), embedding generation via `nvidia/nemotron-3.5-embed-1b` (2048 dimensions, Alembic migration 0008), vector indexing using pgvector `halfvec(2048)` HNSW cosine index, similarity search, context retrieval, citation mapping, grounded policy chatbot Q&A (`nvidia/nemotron-3.5-lightning-30b-a3b`), deterministic safe refusal when context is insufficient, and tenant-isolated API routes.
 
 ## Current Progress
-- **Current Completion Percentage:** 100% (8/8 Subphases Complete)
+- **Current Completion Percentage:** 100% (9/9 Subphases Complete)
 - **Approved Master Plan:** [PHASE_4_IMPLEMENTATION_PLAN.md](PHASE_4_IMPLEMENTATION_PLAN.md)
-- **Phase Final Report:** [phase_4_final_report.md](phase_4_final_report.md)
+- **Phase Final Report:** [phase_4_7_full_phase_validation_final_report.md](phase_4_7_full_phase_validation_final_report.md)
 
 ---
 
@@ -17,8 +17,9 @@ Implement an enterprise-grade Retrieval-Augmented Generation (RAG) system for HR
 - ✅ **[Subphase 4.4] Context Retrieval & Citation Engine** — [Report](phase_4_4_retrieval_citation_engine.md) (Completed 2026-09-04)
 - ✅ **[Subphase 4.5] Grounded Policy Chatbot Service & AIEngine Integration** — [Report](phase_4_5_policy_chatbot_service.md) (Completed 2026-09-08)
 - ✅ **[Subphase 4.6] Policy RAG API Routes & Multi-Tenant Controller** — [Report](phase_4_6_policy_rag_routes.md) (Completed 2026-09-08)
-- ✅ **[Subphase 4.7] Full Phase 4 Validation, Security Audit & Final Report** — [Report](phase_4_final_report.md) (Completed 2026-09-10)
+- ✅ **[Subphase 4.7] Full Phase 4 Validation, Security Audit & Final Report** — [Report](phase_4_7_full_phase_validation_final_report.md) (Completed 2026-09-10)
 - ✅ **[Subphase 4.8] Provider-Neutral Inference Interface & Operational Swappability** — [Report](phase_4_8_provider_neutral_inference_interface.md) (Completed 2026-09-25)
+- ✅ **[Subphase 4.9] Comprehensive Testing, NVIDIA NIM 410 Recovery & Final Validation** — [Report](phase_4_9_comprehensive_testing_and_nvidia_validation.md) (Completed 2026-11-27)
 
 ---
 
@@ -50,7 +51,7 @@ Implement an enterprise-grade Retrieval-Augmented Generation (RAG) system for HR
 
 ### [Subphase 4.7] Full Phase 4 Validation, Security Audit & Final Report
 - **Objective:** Execute full cumulative test suite, multi-tenant isolation audit, prompt injection verification, and document phase completion.
-- **Status:** ✅ COMPLETED ([Report](phase_4_final_report.md))
+- **Status:** ✅ COMPLETED ([Report](phase_4_7_full_phase_validation_final_report.md))
 
 ### [Subphase 4.8] Provider-Neutral Inference Interface & Operational Swappability
 - **Objective:** Eliminate vendor lock-in by implementing a provider-neutral adapter architecture, single-flight concurrency deduplication, normalized error handling, capability-based routing, safe 2048-dim pgvector migration (Alembic `0008`), four distinct model roles qualification, and operational swappability across OpenAI-compatible providers.
@@ -60,5 +61,5 @@ Implement an enterprise-grade Retrieval-Augmented Generation (RAG) system for HR
 
 ## Phase Final Report
 Phase 4 (RAG Infrastructure & Provider-Neutral Interface) is certified complete:
-- **Phase Final Report:** [phase_4_final_report.md](phase_4_final_report.md)
+- **Phase Final Report:** [phase_4_7_full_phase_validation_final_report.md](phase_4_7_full_phase_validation_final_report.md)
 - **Subphase 4.8 Report:** [phase_4_8_provider_neutral_inference_interface.md](phase_4_8_provider_neutral_inference_interface.md)

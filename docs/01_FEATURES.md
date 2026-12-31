@@ -55,9 +55,9 @@ Employee Question
 ## Technologies
 
 - RAG
-- LangChain
-- NVIDIA Embeddings
-- Vector Database
+- Native Provider-Neutral AI Engine (`AIEngine` & `ModelRouter`)
+- NVIDIA Embeddings (`2048`-dim, `nvidia/nemotron-3.5-embed-1b` — currently `BLOCKED` for hosted inference, not officially deprecated; Policy RAG upload/chat fail closed while unavailable)
+- Vector Database (`pgvector`)
 
 ## Output
 
@@ -201,6 +201,7 @@ Generate interview questions automatically.
 - Admin Panel
 - Activity Logs
 - AI Usage Tracking
+- Owner-Only Module Availability Controls (approved future requirement — post-Phase 10 Authentication & RBAC; 8 independent switches, server-side enforcement, database-persisted & auditable, single Save action, decoupled from AI model routing/lifecycle; NOT yet implemented)
 
 ---
 

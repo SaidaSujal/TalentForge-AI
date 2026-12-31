@@ -6,8 +6,8 @@
 **Product Type:** AI-Powered HR Intelligence Platform  
 **Document:** Product Requirements Document  
 **Version:** 1.0  
-**Status:** Ready for Antigravity implementation planning  
-**Deployment Target:** Render + Neon PostgreSQL  
+**Status:** Phases 0–5 Completed (8/8 Core HR Modules: 5.1–5.8); Phases 6, 7, 9, 10 Pending; Hosted Embedding Currently `BLOCKED`
+**Deployment Target:** Render (Web Service) + Neon PostgreSQL (`pgvector`) — Phase 9 Pending (not yet deployed; Vercel previously considered and revoked)  
 **Frontend Style:** Real HR SaaS dashboard, not marketing website  
 **Authentication:** Authentication and RBAC are deferred until after all 8 core modules work. For V1, use demo-user/current-company architecture only. All services and repositories must accept company_id so JWT/RBAC can be added later without refactor.
 
@@ -66,7 +66,8 @@ The app must also include:
 - PostgreSQL + pgvector database
 - NVIDIA NIM integration
 - AI response caching
-- Render + Neon deployment readiness
+- Render + Neon deployment readiness (owner-selected target; Phase 9 Pending — Vercel previously considered and revoked)
+- Future owner-only module availability controls (post-Phase 10 Authentication & RBAC — requirements documented below; not yet implemented)
 - Security-first project setup
 
 ---
@@ -138,9 +139,9 @@ Since authentication is deferred, V1 must still be structured so RBAC can be add
 
 ### AI
 
-- NVIDIA NIM APIs
-- LangChain
-- NVIDIA embedding model: `nvidia/nv-embed-v1`
+- NVIDIA NIM APIs (`https://integrate.api.nvidia.com/v1`, strictly `nvidia/*` models across all 4 roles)
+- Native Provider-Neutral AI Engine (`AIEngine`, `ModelRouter`, `OpenAICompatibleAdapter` via `httpx` + `tenacity` — zero LangChain or direct vendor SDK imports)
+- NVIDIA embedding model: `nvidia/nemotron-3.5-embed-1b` (2048-dim pgvector contract under Alembic `0008 (head)`, replacing legacy `nvidia/nv-embed-v1`; **`BLOCKED` for hosted inference** — not officially deprecated/retired; zero free hosted endpoints available as of `2026-12-28`)
 
 ### ML and Analytics
 
@@ -156,11 +157,12 @@ Since authentication is deferred, V1 must still be structured so RBAC can be add
 - Excel export
 - PDF report export
 
-### Deployment
+### Deployment (Target — Phase 9 Pending)
 
-- Render Web Service
-- Neon PostgreSQL
+- Render Web Service (`render.yaml`)
+- Neon PostgreSQL (`pgvector`, Alembic `0008 (head)`)
 - Environment variables only
+- *(Historical note: Vercel + Neon was previously considered and revoked.)*
 
 ---
 
@@ -249,7 +251,7 @@ TalentForge-AI/
 ├── .env.example
 ├── .gitignore
 ├── requirements.txt
-├── render.yaml
+├── render.yaml                      # Render Web Service Blueprint (Phase 9 Pending validation)
 ├── PROJECT.md
 └── README.md
 ```
@@ -750,28 +752,31 @@ Vector storage:
 
 Do not use one model for all tasks.
 
-### Small model tasks
+### Small model tasks (`nvidia/nemotron-3-nano-omni-30b-a3b-reasoning` — `LIVE PASS`)
 
 - Email text
-- Short JD variants
-- Interview questions
+- Job description generation & variants
+- Onboarding plans
+- Interview questions & kits
 - Simple summaries
 
-### Medium model tasks
+### Large model tasks (`nvidia/nemotron-3.5-lightning-30b-a3b` — `LIVE PASS`)
 
-- Resume analysis
+- Resume analysis & scoring
+- Policy reasoning (RAG)
 - Performance review generation
-- Learning plan generation
+- Retention strategy generation
+- Learning path generation
 
-### Large model tasks
+### Advanced model tasks (`nvidia/nemotron-3.5-super-vl-120b-a12b` — `LIVE PASS`)
 
-- Policy reasoning
-- Complex HR reasoning
-- Multi-document answer generation
+- Complex workforce analysis
+- Multi-document strategic insights
 
-### Embedding model
+### Embedding model (`nvidia/nemotron-3.5-embed-1b`, 2048-dim — `BLOCKED` for hosted inference, not officially deprecated)
 
-- `nvidia/nv-embed-v1`
+- Policy chunk indexing (`input_type="passage"`, `dimensions=2048`)
+- Policy query embeddings (`input_type="query"`, `dimensions=2048`)
 
 The model router must automatically choose the model based on task type.
 
@@ -792,6 +797,30 @@ The system must include:
 - Rate limiting on LLM endpoints
 - Input length limits
 - Top-k retrieval for RAG
+
+---
+
+## 24.1 Future Product Requirement — Owner-Only Module Availability Controls
+
+> **Status:** Approved Product Requirement (NOT Implemented / NOT Designed)
+> **Prerequisite:** **Phase 10 — Authentication & RBAC** MUST establish reliable server-side owner identity and authorization BEFORE this feature is implemented.
+
+Requirements:
+
+- Provide an owner-only control page with **eight independent module availability switches** (one per core HR module).
+- Only the authenticated project owner can access and modify module availability.
+- Ordinary users must NOT see the control page or discover the disabled status of hidden modules.
+- Disabled modules disappear from user navigation.
+- **Security invariant:** Hiding navigation alone is NOT security. Disabled module routes and API endpoints MUST also be enforced server-side.
+- Disabled modules must NOT execute background jobs or expose module functionality.
+- Existing module code, data, database records, and migrations remain intact when a module is disabled.
+- Re-enabling a module restores access without destructive data changes.
+- Availability changes must persist in the database and be auditable.
+- One owner-facing **Save** action should persist the eight settings consistently.
+- Module availability MUST remain independent of AI provider/model availability; model routing and model lifecycle stay separate central concerns.
+- A retired or unavailable model must NOT require deleting a module or modifying unrelated modules.
+
+*(No database table, endpoint, UI, middleware, migration, feature flag, or module registry is designed or implemented during documentation synchronization.)*
 
 ---
 
@@ -871,57 +900,33 @@ When auth is added later:
 
 ---
 
-## 26. Deployment Requirements — Render + Neon
+## 26. Deployment Requirements — Render + Neon (Target, Phase 9 Pending)
 
-### Render Requirements
+> **Status (`2026-12-31`):** Owner-selected deployment target is **Render (Web Service) + Neon (PostgreSQL + pgvector)**. Vercel + Neon was previously considered and **revoked**. **NOT yet deployed or production-verified.**
 
-- App must expose FastAPI app through Uvicorn.
-- Build command:
+### Official Render & Neon References
+- Render Docs: https://render.com/docs
+- Render Web Services: https://render.com/docs/web-services
+- Deploy FastAPI on Render: https://render.com/docs/deploy-fastapi
+- Render Databases: https://render.com/docs/databases
+- Neon Docs: https://neon.tech/docs
 
-```bash
-pip install -r requirements.txt
-```
-
-- Start command:
-
-```bash
-uvicorn app.main:app --host 0.0.0.0 --port $PORT
-```
-
-- Use Render environment variables for secrets.
-- Never commit `.env`.
-- Include health endpoint:
-
-```text
-GET /api/v1/health
-```
-
-Health response:
-
-```json
-{"status":"healthy"}
-```
+### Render Requirements (Grounded in `render.yaml`)
+- Expose FastAPI app through Uvicorn (`startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT`).
+- Build command: `pip install -r requirements.txt && alembic upgrade head` *(Phase 9: review moving migrations out of buildCommand to a dedicated step using a direct non-pooled Neon URL)*.
+- Use Render environment variables for secrets; never commit `.env`.
+- Health check path: `GET /api/v1/health` (returns `200` with `{"status": "healthy", ...}` when DB reachable, `503` otherwise).
 
 ### Neon Requirements
+- Use `DATABASE_URL` from Neon (`postgresql+psycopg://...`, `?sslmode=require`).
+- SQLAlchemy async engine (`app/db/session.py`) uses `pool_size=5`, `max_overflow=10`, `pool_pre_ping=True`, `pool_recycle=1800`.
+- Apply Alembic migrations (`0008 (head)`) and `pgvector` extension (`CREATE EXTENSION IF NOT EXISTS vector;`).
 
-- Use `DATABASE_URL` from Neon.
-- Require SSL in the connection string.
-- Use SQLAlchemy engine.
-- Run Alembic migrations.
-- Enable pgvector extension through migration:
-
-```sql
-CREATE EXTENSION IF NOT EXISTS vector;
-```
-
-### Free Tier Considerations
-
-- Render free web services can spin down when idle.
-- First request after idle may be slow.
-- Neon should be accessed through environment variables only.
-- Use connection pooling carefully.
-- Avoid long-running startup tasks.
-- Run embedding/indexing as request-triggered/background-safe tasks, not blocking startup.
+### Free-Tier & Production Considerations
+- Render free web services can spin down when idle; first request after idle may be slow.
+- Avoid long-running startup tasks (e.g., embedding/indexing at boot).
+- Do not assume local disk (`uploads/`, `exports/`) is permanent; process uploads safely and avoid persistent disk dependencies.
+- Confirm external NVIDIA API connectivity, timeout bounds, and fail-closed `503` behavior.
 
 ---
 
@@ -934,11 +939,14 @@ APP_NAME=TalentForge AI
 APP_ENV=development
 SECRET_KEY=change-me
 DATABASE_URL=postgresql+psycopg://USER:PASSWORD@HOST/DB?sslmode=require
-NVIDIA_API_KEY=nvapi-your-key-here
-NVIDIA_SMALL_MODEL=replace-with-small-model
-NVIDIA_MEDIUM_MODEL=replace-with-medium-model
-NVIDIA_LARGE_MODEL=replace-with-large-model
-NVIDIA_EMBEDDING_MODEL=nvidia/nv-embed-v1
+AI_PROVIDER=mock
+AI_BASE_URL=https://integrate.api.nvidia.com/v1
+AI_API_KEY=nvapi-your-key-here
+AI_SMALL_MODEL=nvidia/nemotron-3-nano-omni-30b-a3b-reasoning
+AI_LARGE_MODEL=nvidia/nemotron-3.5-lightning-30b-a3b
+AI_ADVANCED_MODEL=nvidia/nemotron-3.5-super-vl-120b-a12b
+AI_EMBEDDING_DIMENSIONS=2048
+AI_EMBEDDING_MODEL=nvidia/nemotron-3.5-embed-1b
 ALLOWED_ORIGINS=http://localhost:8000
 MAX_UPLOAD_SIZE_MB=10
 CACHE_TTL_HOURS=24
@@ -987,7 +995,7 @@ Required tests:
 - Dashboard aggregation tests
 - Database migration test
 - Health endpoint test
-- Render startup command test by local command
+- Production ASGI startup check by local command (`uvicorn app.main:app --host 0.0.0.0 --port $PORT`; live Render verification in Phase 9)
 
 Minimum before deployment:
 
@@ -1015,7 +1023,7 @@ The project is considered V1 complete only when:
 - No secrets are hardcoded
 - `.env.example` exists
 - `.gitignore` protects `.env`
-- App deploys on Render
+- App deploys on Render + Neon (Phase 9)
 - `/api/v1/health` returns healthy
 - Errors are user-safe
 - Project can be explained in interview as functionality-first HR AI system
@@ -1046,7 +1054,7 @@ Build in this order:
 18. Interview Kit
 19. Export Center
 20. Tests
-21. Render deployment files
+21. Phase 9 Render + Neon deployment validation (`render.yaml` already present; untouched during doc sync)
 22. Deployment validation
 
 ---
@@ -1069,4 +1077,4 @@ Build in this order:
 
 ## 33. Final Product Summary
 
-TalentForge AI is a production-oriented HR intelligence dashboard with 8 major AI-assisted HR modules. It uses FastAPI, Jinja2, Tailwind, JavaScript, PostgreSQL, pgvector, NVIDIA NIM, LangChain, Pandas, NumPy, and Scikit-learn. The platform prioritizes functionality, safe AI usage, low API cost, explainable outputs, exportable reports, and Render + Neon deployment readiness.
+TalentForge AI is a production-oriented HR intelligence dashboard with 8 major AI-assisted HR modules. It uses FastAPI, Jinja2, Tailwind, JavaScript, PostgreSQL, pgvector, NVIDIA NIM (via the native provider-neutral `AIEngine` / `ModelRouter` / `OpenAICompatibleAdapter`), Pandas, NumPy, and Scikit-learn. The platform prioritizes functionality, safe AI usage, low API cost, explainable outputs, exportable reports, and Render + Neon deployment targeting (Phase 9 Pending).

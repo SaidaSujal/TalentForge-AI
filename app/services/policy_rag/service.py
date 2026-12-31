@@ -32,6 +32,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.errors import (
+    ForeignKeyViolationError,
     NotFoundError,
     PromptInjectionViolationError,
     RecordAlreadyExistsError,
@@ -42,7 +43,7 @@ from app.db.models.audit_log import AuditLog
 from app.db.models.policy_document import PolicyDocument, PolicyDocumentStatus
 from app.db.repositories.ai_cache import AICacheRepository
 from app.db.repositories.ai_history import AIHistoryRepository
-from app.db.repositories.audit import AuditRepository
+from app.db.repositories.audit import AuditRepository, record_security_audit_event
 from app.db.repositories.policy import (
     PolicyChunkRepository,
     PolicyDocumentRepository,
@@ -80,6 +81,46 @@ from app.services.policy_rag.parser import DocumentParserFacade
 from app.services.policy_rag.retrieval import PolicyRetrievalEngine
 
 logger = logging.getLogger(__name__)
+
+
+async def _record_audit_safe(
+    db: AsyncSession,
+    company_id: uuid.UUID,
+    payload: Dict[str, Any],
+) -> None:
+    """Persist an AuditLog entry inside a savepoint with user_id=None FK fallback."""
+    try:
+        async with db.begin_nested():
+            await AuditRepository(db, company_id).create(payload)
+    except ForeignKeyViolationError:
+        if payload.get("user_id") is not None:
+            try:
+                async with db.begin_nested():
+                    fallback = dict(payload)
+                    fallback["user_id"] = None
+                    await AuditRepository(db, company_id).create(fallback)
+            except Exception as fallback_err:
+                logger.warning(
+                    "AuditLog fallback write failed: %s",
+                    type(fallback_err).__name__,
+                )
+    except Exception as audit_err:
+        logger.warning("AuditLog write failed: %s", audit_err)
+
+
+def _sanitize_audit_query(query: str) -> str:
+    """Redact potential credentials or contact PII in logged queries while preserving HR reviewability."""
+    sanitized = re.sub(r"nvapi-[A-Za-z0-9_\-]+", "nvapi-[REDACTED]", query)
+    sanitized = re.sub(r"sk-[A-Za-z0-9_\-]+", "sk-[REDACTED]", sanitized)
+    sanitized = re.sub(
+        r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}",
+        "[REDACTED_EMAIL]",
+        sanitized,
+    )
+    sanitized = re.sub(
+        r"\b\d{3}[-.\s]?\d{3}[-.\s]?\d{4}\b", "[REDACTED_PHONE]", sanitized
+    )
+    return sanitized[:255]
 
 
 class PolicyRAGService:
@@ -179,27 +220,22 @@ class PolicyRAGService:
                 company_id,
                 clean_query[:50],
             )
-            # Persist audit log event inside savepoint
-            try:
-                async with db.begin_nested():
-                    audit_repo = AuditRepository(db, company_id)
-                    await audit_repo.create(
-                        {
-                            "user_id": user_id,
-                            "module": "policy_rag",
-                            "action": "PROMPT_INJECTION_BLOCKED",
-                            "entity_type": "policy_question",
-                            "entity_id": "policy_reasoning",
-                            "metadata_json": {
-                                "query_snippet": clean_query[:50],
-                                "reason": "PROMPT_INJECTION_DETECTED",
-                            },
-                        }
-                    )
-            except Exception as audit_err:
-                logger.warning(
-                    "AuditLog write failed for injection attempt: %s", audit_err
-                )
+            # Persist durable + savepoint audit log event
+            await record_security_audit_event(
+                db,
+                company_id,
+                {
+                    "user_id": user_id,
+                    "module": "policy_rag",
+                    "action": "PROMPT_INJECTION_BLOCKED",
+                    "entity_type": "policy_question",
+                    "entity_id": "policy_reasoning",
+                    "metadata_json": {
+                        "query_snippet": _sanitize_audit_query(clean_query)[:50],
+                        "reason": "PROMPT_INJECTION_DETECTED",
+                    },
+                },
+            )
 
             raise PromptInjectionViolationError(
                 "Potential prompt injection detected in query."
@@ -211,6 +247,8 @@ class PolicyRAGService:
         )
 
         # ─── 5. Check Repeatable Query Cache (BEFORE any external AI call) ───
+        doc_repo = PolicyDocumentRepository(db, company_id)
+        corpus_version = await doc_repo.get_corpus_version()
         cache_key = self._build_query_cache_key(
             company_id=company_id,
             task_type="policy_reasoning",
@@ -218,6 +256,8 @@ class PolicyRAGService:
             clean_query=clean_query,
             category=category,
             document_id=document_id,
+            corpus_version=corpus_version,
+            query_vector=query_vector,
         )
 
         if not bypass_cache:
@@ -426,15 +466,29 @@ class PolicyRAGService:
         clean_query: str,
         category: Optional[str] = None,
         document_id: Optional[uuid.UUID] = None,
+        corpus_version: str = "default",
+        query_vector: Optional[Sequence[float]] = None,
     ) -> str:
         """
         Generate a deterministic SHA-256 cache key enforcing tenant isolation,
-        task routing, model mapping, category filtering, and canonical query representation.
+        task routing, model mapping, category filtering, corpus version, vector scope,
+        and canonical query.
         """
         category_str = category.strip().lower() if category else "all"
         doc_id_str = str(document_id) if document_id else "all"
         canonical_query = " ".join(clean_query.strip().lower().split())
-        raw = f"{company_id}::{task_type}::{model_id}::{category_str}::{doc_id_str}::{canonical_query}"
+        if query_vector is None:
+            vector_scope = "auto"
+        else:
+            vec_serialized = ",".join(
+                repr(float(v)) if isinstance(v, (int, float)) else repr(v)
+                for v in query_vector
+            )
+            vector_scope = hashlib.sha256(vec_serialized.encode("utf-8")).hexdigest()
+        raw = (
+            f"{company_id}::{task_type}::{model_id}::{category_str}::"
+            f"{doc_id_str}::{corpus_version}::{vector_scope}::{canonical_query}"
+        )
         return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
     async def _check_query_cache(
@@ -468,33 +522,45 @@ class PolicyRAGService:
                 data["completion_tokens"] = 0
 
                 # Log CACHE_HIT telemetry to AIHistoryRepository inside savepoint
+                hist_payload: Dict[str, Any] = {
+                    "user_id": user_id,
+                    "request_id": request_id,
+                    "module": "policy_rag",
+                    "task_type": "policy_reasoning",
+                    "provider": provider_name or cache_entry.provider,
+                    "model_used": model_id or cache_entry.model_used,
+                    "prompt_template_name": "policy_reasoning_query_cache",
+                    "prompt_hash": cache_entry.prompt_hash,
+                    "input_summary": f"Query: {_sanitize_audit_query(query)[:50]}",
+                    "input_metadata_json": {
+                        "cache_key": cache_key,
+                        "execution_mode": "CACHE_HIT",
+                    },
+                    "response_text": data.get("answer", ""),
+                    "prompt_tokens": 0,
+                    "completion_tokens": 0,
+                    "total_tokens": 0,
+                    "latency_ms": max(0, int(round(elapsed_ms))),
+                    "estimated_cost": Decimal("0.000000"),
+                    "cache_hit": True,
+                }
                 try:
                     async with db.begin_nested():
-                        hist_repo = AIHistoryRepository(db, company_id)
-                        await hist_repo.create(
-                            {
-                                "user_id": user_id,
-                                "request_id": request_id,
-                                "module": "policy_rag",
-                                "task_type": "policy_reasoning",
-                                "provider": provider_name or cache_entry.provider,
-                                "model_used": model_id or cache_entry.model_used,
-                                "prompt_template_name": "policy_reasoning_query_cache",
-                                "prompt_hash": cache_entry.prompt_hash,
-                                "input_summary": f"Query: {query[:50]}",
-                                "input_metadata_json": {
-                                    "cache_key": cache_key,
-                                    "execution_mode": "CACHE_HIT",
-                                },
-                                "response_text": data.get("answer", ""),
-                                "prompt_tokens": 0,
-                                "completion_tokens": 0,
-                                "total_tokens": 0,
-                                "latency_ms": max(0, int(round(elapsed_ms))),
-                                "estimated_cost": Decimal("0.000000"),
-                                "cache_hit": True,
-                            }
-                        )
+                        await AIHistoryRepository(db, company_id).create(hist_payload)
+                except ForeignKeyViolationError:
+                    if user_id is not None:
+                        try:
+                            async with db.begin_nested():
+                                fallback_hist = dict(hist_payload)
+                                fallback_hist["user_id"] = None
+                                await AIHistoryRepository(db, company_id).create(
+                                    fallback_hist
+                                )
+                        except Exception as fallback_err:
+                            logger.warning(
+                                "Cache-hit AIHistory fallback write failed: %s",
+                                type(fallback_err).__name__,
+                            )
                 except Exception as hist_err:
                     logger.warning(
                         "Failed to persist cache hit telemetry: %s", hist_err
@@ -658,12 +724,18 @@ class PolicyRAGService:
 
     def _extract_citation_index(self, cit_str: str) -> Optional[int]:
         """
-        Extract numeric citation index from a citation string (e.g. '[1]', '1', '[2] Policy').
+        Extract numeric citation index from a citation string (e.g. '[1]', '1', '[2] Policy', '2026 Policy [2]').
         """
-        match = re.search(r"\[?(\d+)\]?", cit_str)
-        if match:
+        bracket_match = re.search(r"\[(\d+)\]", cit_str)
+        if bracket_match:
             try:
-                return int(match.group(1))
+                return int(bracket_match.group(1))
+            except ValueError:
+                return None
+        leading_match = re.match(r"^\s*(\d+)\b", cit_str)
+        if leading_match:
+            try:
+                return int(leading_match.group(1))
             except ValueError:
                 return None
         return None
@@ -715,31 +787,26 @@ class PolicyRAGService:
         """
         Record an append-only compliance audit trail entry when a question cannot be answered.
         """
-        try:
-            async with db.begin_nested():
-                audit_repo = AuditRepository(db, company_id)
-                await audit_repo.create(
-                    {
-                        "user_id": user_id,
-                        "module": "policy_rag",
-                        "action": "unanswered_policy_question",
-                        "entity_type": "policy_query",
-                        "entity_id": None,
-                        "metadata_json": {
-                            "query": query,
-                            "refusal_reason": (
-                                refusal_reason.value
-                                if refusal_reason
-                                else "insufficient_evidence"
-                            ),
-                            "timestamp": datetime.now(timezone.utc).isoformat(),
-                        },
-                    }
-                )
-        except Exception as audit_err:
-            logger.warning(
-                "Failed to record unanswered question audit log: %s", audit_err
-            )
+        await _record_audit_safe(
+            db,
+            company_id,
+            {
+                "user_id": user_id,
+                "module": "policy_rag",
+                "action": "unanswered_policy_question",
+                "entity_type": "policy_query",
+                "entity_id": None,
+                "metadata_json": {
+                    "query": _sanitize_audit_query(query),
+                    "refusal_reason": (
+                        refusal_reason.value
+                        if refusal_reason
+                        else "insufficient_evidence"
+                    ),
+                    "timestamp": datetime.now(timezone.utc).isoformat(),
+                },
+            },
+        )
 
     async def ingest_document(
         self,
@@ -795,6 +862,51 @@ class PolicyRAGService:
                 f"No extractable text chunks could be generated from '{extracted_doc.safe_filename}'."
             )
 
+        # 3b. Quarantine prompt-injection payloads at ingestion BEFORE embedding or DB persistence
+        if PromptGuard.scan_injection(extracted_doc.full_cleaned_text):
+            await record_security_audit_event(
+                db,
+                company_id,
+                {
+                    "user_id": user_id,
+                    "module": "policy_rag",
+                    "action": "PROMPT_INJECTION_BLOCKED",
+                    "entity_type": "policy_document",
+                    "entity_id": extracted_doc.safe_filename[:100],
+                    "metadata_json": {
+                        "filename": extracted_doc.safe_filename,
+                        "reason": "INGESTION_PROMPT_INJECTION_DETECTED",
+                    },
+                },
+            )
+            raise PromptInjectionViolationError(
+                "Uploaded policy document contains disallowed instruction-override patterns and was quarantined."
+            )
+        for ch in chunk_result.chunks:
+            section_text = ch.source_metadata.section_title or ""
+            if PromptGuard.scan_injection(ch.content) or (
+                section_text and PromptGuard.scan_injection(section_text)
+            ):
+                await record_security_audit_event(
+                    db,
+                    company_id,
+                    {
+                        "user_id": user_id,
+                        "module": "policy_rag",
+                        "action": "PROMPT_INJECTION_BLOCKED",
+                        "entity_type": "policy_document",
+                        "entity_id": extracted_doc.safe_filename[:100],
+                        "metadata_json": {
+                            "filename": extracted_doc.safe_filename,
+                            "chunk_index": ch.chunk_index,
+                            "reason": "INGESTION_CHUNK_INJECTION_DETECTED",
+                        },
+                    },
+                )
+                raise PromptInjectionViolationError(
+                    "Uploaded policy document contains disallowed instruction-override patterns and was quarantined."
+                )
+
         # 4. Create document record with UPLOADED status
         mime_type = (
             "application/pdf"
@@ -834,14 +946,24 @@ class PolicyRAGService:
                         task_type="embedding",
                         client=self._ai_client,
                         input_type="passage",
+                        dimensions=settings.ai_embedding_dimensions,
                     )
                 except TypeError:
-                    embed_resp = await self._ai_engine.generate_embeddings(
-                        text=ch.content,
-                        company_id=company_id,
-                        task_type="embedding",
-                        client=self._ai_client,
-                    )
+                    try:
+                        embed_resp = await self._ai_engine.generate_embeddings(
+                            text=ch.content,
+                            company_id=company_id,
+                            task_type="embedding",
+                            client=self._ai_client,
+                            input_type="passage",
+                        )
+                    except TypeError:
+                        embed_resp = await self._ai_engine.generate_embeddings(
+                            text=ch.content,
+                            company_id=company_id,
+                            task_type="embedding",
+                            client=self._ai_client,
+                        )
                 chunks_data.append(
                     {
                         "chunk_index": ch.chunk_index,
@@ -854,6 +976,9 @@ class PolicyRAGService:
                             "document_name": extracted_doc.safe_filename,
                             "category": category or "General",
                             "safe_filename": extracted_doc.safe_filename,
+                            "embedding_model": getattr(embed_resp, "model_id", None)
+                            or settings.ai_embedding_model,
+                            "embedding_dimensions": settings.ai_embedding_dimensions,
                         },
                     }
                 )
@@ -870,6 +995,10 @@ class PolicyRAGService:
                 status=PolicyDocumentStatus.INDEXED,
                 chunk_count=len(chunks_data),
                 indexed_at=datetime.now(timezone.utc),
+            )
+            # 8. Invalidate stale tenant policy_reasoning cache entries
+            await AICacheRepository(db, company_id).invalidate_task_cache(
+                "policy_reasoning"
             )
             return doc
 
@@ -892,7 +1021,7 @@ class PolicyRAGService:
         skip: int = 0,
         limit: int = 20,
         category: Optional[str] = None,
-        status: Optional[str] = None,
+        status: Optional[Union[PolicyDocumentStatus, str]] = None,
     ) -> Tuple[List[PolicyDocument], int]:
         """
         List active policy documents for a tenant with pagination and filtering.
@@ -901,8 +1030,18 @@ class PolicyRAGService:
         filters: Dict[str, Any] = {}
         if category:
             filters["category"] = category
-        if status:
-            filters["status"] = status
+        if status is not None:
+            if isinstance(status, PolicyDocumentStatus):
+                filters["status"] = status
+            else:
+                try:
+                    filters["status"] = PolicyDocumentStatus(
+                        str(status).strip().lower()
+                    )
+                except ValueError as exc:
+                    raise ValidationFailedError(
+                        f"Invalid policy document status filter: '{status}'."
+                    ) from exc
 
         docs = await doc_repo.list(
             skip=skip,
@@ -943,6 +1082,9 @@ class PolicyRAGService:
         deleted = await doc_repo.delete(document_id)
         if not deleted:
             raise NotFoundError("PolicyDocument", document_id)
+        await AICacheRepository(db, company_id).invalidate_task_cache(
+            "policy_reasoning"
+        )
         return True
 
     async def get_unanswered_questions(

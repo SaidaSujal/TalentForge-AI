@@ -10,7 +10,7 @@ Sophistication = knowing when NOT to orchestrate.
 
 ### Investigator
 
-File: plugins/gravitas-antigravity/agents/investigator.md
+File: `.agents/skills/gravitas/agents/explore.md` (Workspace mapping: Role 2 — Repository Investigator)
 
 Spawn when:
 - Uncertainty is high and solution space is genuinely unclear
@@ -24,7 +24,7 @@ Do NOT spawn when:
 
 ### Verifier
 
-File: plugins/gravitas-antigravity/agents/verifier.md
+File: `.agents/skills/gravitas/agents/verify.md` (Workspace mapping: Role 8 — Independent Senior Verifier)
 
 Spawn when:
 - Risk is medium or high (Tier 1+ by classification)
@@ -38,7 +38,7 @@ Do NOT spawn when:
 
 ### Impact Auditor
 
-File: plugins/gravitas-antigravity/agents/impact-auditor.md
+File: `.agents/skills/gravitas/agents/plan.md` / `verify.md` (Workspace mapping: Role 6 — Security Reviewer / Architecture Impact Check)
 
 Spawn when:
 - A public API or interface is being changed

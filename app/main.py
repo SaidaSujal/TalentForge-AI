@@ -26,11 +26,13 @@ from __future__ import annotations
 
 import logging
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import AsyncGenerator
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from slowapi import _rate_limit_exceeded_handler
+from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
 
@@ -39,8 +41,17 @@ from app.core.errors import register_exception_handlers
 from app.core.logging_config import configure_logging
 from app.core.rate_limiter import limiter
 from app.core.security import SecurityHeadersMiddleware, get_cors_kwargs
+from app.routes import attrition as attrition_router
+from app.routes import candidates as candidates_router
+from app.routes import employees as employees_router
 from app.routes import health as health_router
+from app.routes import interviews as interviews_router
+from app.routes import jobs as jobs_router
+from app.routes import onboarding as onboarding_router
+from app.routes import pages as pages_router
+from app.routes import performance as performance_router
 from app.routes import policy_rag as policy_rag_router
+from app.routes import training as training_router
 
 # ─── Lifespan ─────────────────────────────────────────────────────────────────
 
@@ -82,6 +93,28 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
 # ─── Application Factory ──────────────────────────────────────────────────────
 
 
+async def rate_limit_exceeded_handler(
+    request: Request, exc: RateLimitExceeded
+) -> JSONResponse:
+    """Return standard ErrorResponse envelope with Retry-After on HTTP 429."""
+    headers = {"Retry-After": "60"}
+    response = JSONResponse(
+        status_code=429,
+        content={
+            "success": False,
+            "error": {
+                "code": "RATE_LIMIT_EXCEEDED",
+                "message": "Rate limit exceeded. Please retry later.",
+            },
+        },
+        headers=headers,
+    )
+    current_limit = getattr(request.state, "view_rate_limit", None)
+    if current_limit is not None:
+        response = request.app.state.limiter._inject_headers(response, current_limit)
+    return response
+
+
 def create_app() -> FastAPI:
     """
     Create and configure the FastAPI application.
@@ -105,37 +138,50 @@ def create_app() -> FastAPI:
     # ── Rate Limiter State ────────────────────────────────────────────────────
     # SlowAPI requires the limiter to be attached to app.state
     app.state.limiter = limiter
-    app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+    app.add_exception_handler(RateLimitExceeded, rate_limit_exceeded_handler)
 
     # ── Exception Handlers ────────────────────────────────────────────────────
     register_exception_handlers(app)
 
     # ── Middleware (applied last-to-first) ────────────────────────────────────
-    # 1. Security headers — outermost wrapper, applied to every response
-    app.add_middleware(SecurityHeadersMiddleware)
-
-    # 2. CORS — must come after security headers
-    app.add_middleware(CORSMiddleware, **get_cors_kwargs())
-
-    # 3. SlowAPI rate limiter middleware
+    # 1. SlowAPI rate limiter middleware (innermost)
     app.add_middleware(SlowAPIMiddleware)
 
+    # 2. CORS — must wrap SlowAPI
+    app.add_middleware(CORSMiddleware, **get_cors_kwargs())
+
+    # 3. Security headers — added last so it is outermost on ALL responses (incl. 429/CORS)
+    app.add_middleware(SecurityHeadersMiddleware)
+
+    # ── Static Files ──────────────────────────────────────────────────────────
+    static_dir = Path(__file__).resolve().parent / "static"
+    app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
+
     # ── Routers ───────────────────────────────────────────────────────────────
+    # Server-rendered HTML UI pages — Subphase 5.1+
+    app.include_router(pages_router.router)
+
     # Health endpoint — Phase 1
     app.include_router(health_router.router, prefix="/api/v1")
 
     # Phase 2+ routers will be mounted here:
-    # app.include_router(employees_router, prefix="/api/v1/employees", tags=["Employees"])
-    # app.include_router(candidates_router, prefix="/api/v1/candidates", tags=["Candidates"])
+    app.include_router(employees_router.router, prefix="/api/v1/employees")
+    app.include_router(candidates_router.router, prefix="/api/v1/candidates")
     # Policy RAG endpoints — Phase 4
     app.include_router(policy_rag_router.router, prefix="/api/v1/policies")
+    # Job Description Generator endpoints — Subphase 5.3
+    app.include_router(jobs_router.router, prefix="/api/v1/jobs")
+    # Employee Onboarding endpoints — Subphase 5.4
+    app.include_router(onboarding_router.router, prefix="/api/v1/onboarding")
+    # Performance Reviews endpoints — Subphase 5.5
+    app.include_router(performance_router.router, prefix="/api/v1/performance")
+    # Attrition Prediction endpoints — Subphase 5.6
+    app.include_router(attrition_router.router, prefix="/api/v1/attrition")
+    # Learning & Training endpoints — Subphase 5.7
+    app.include_router(training_router.router, prefix="/api/v1/training")
+    # Interview Kit Generator endpoints — Subphase 5.8
+    app.include_router(interviews_router.router, prefix="/api/v1/interviews")
     # app.include_router(chatbot_router, prefix="/api/v1/chatbot", tags=["Chatbot"])
-    # app.include_router(jobs_router, prefix="/api/v1/jobs", tags=["Jobs"])
-    # app.include_router(onboarding_router, prefix="/api/v1/onboarding", tags=["Onboarding"])
-    # app.include_router(performance_router, prefix="/api/v1/performance", tags=["Performance"])
-    # app.include_router(attrition_router, prefix="/api/v1/attrition", tags=["Attrition"])
-    # app.include_router(training_router, prefix="/api/v1/training", tags=["Training"])
-    # app.include_router(interviews_router, prefix="/api/v1/interviews", tags=["Interviews"])
     # app.include_router(analytics_router, prefix="/api/v1/analytics", tags=["Analytics"])
     # app.include_router(exports_router, prefix="/api/v1/exports", tags=["Exports"])
 

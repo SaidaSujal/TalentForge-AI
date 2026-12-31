@@ -1,3 +1,7 @@
+---
+trigger: always_on
+description: Authoritative workspace-wide engineering governance rules for TalentForge AI
+---
 # TalentForge AI — Engineering Governance Rules
 
 ```text
@@ -54,19 +58,22 @@ The TalentForge AI engineering workflow strictly distinguishes between four dist
 ┌────────────────────────────────────────────────────────────────────────────────────────┐
 │ ARTIFACT 1: PERMANENT MASTER PHASE PLAN (PHASE_<P>_IMPLEMENTATION_PLAN.md)              │
 │ - Location: docs/phase_reports/phase_<P>_<NAME>/PHASE_<P>_IMPLEMENTATION_PLAN.md       │
+│ - Stage A Bootstrap: Created ONCE per Phase BEFORE individual Subphase <P>.1 planning. │
 │ - Purpose: Concise permanent architectural contract for the entire Phase.              │
-│ - Planning Behavior: UNTOUCHED during planning. No detailed blueprints appended.       │
-│ - Post-Execution Update: Maximum 100 NEW NON-BLANK LINES for the completed subphase.   │
+│ - Subphase Planning (Stage B): UNTOUCHED during individual subphase planning.          │
+│ - Post-Execution Update (Stage C): <= 100 NEW NON-BLANK LINES for completed subphase.  │
 │ - PROHIBITED: Walkthroughs, full code, SQL, test matrices, transcripts.                │
 └────────────────────────────────────────────────────────────────────────────────────────┘
                                            │
                                            ▼
 ┌────────────────────────────────────────────────────────────────────────────────────────┐
 │ ARTIFACT 2: TRANSIENT DOWNLOADABLE SUBPHASE IMPLEMENTATION PLAN (implementation_plan)  │
-│ - Location: Conversation / UI Artifact Attachment ONLY (<appDataDir>/brain/.../plan)  │
+│ - Primary Artifact: Conversation / UI Attachment (<appDataDir>/brain/.../plan)         │
+│ - Preferred Export Destination: /Users/sujal/Downloads/ (Manual Owner UI Save)         │
+│ - Existing Fallback: /Users/sujal/Downloads/TalentForge-Artifacts/ (Zero Script Copy)  │
 │ - Purpose: Exhaustive implementation-ready engineering blueprint (74 points / 18 sec)  │
 │ - Persistence: MUST NOT exist in workspace/repository (.antigravity/, .agents/, docs/) │
-│ - Downloadable: Available in Antigravity UI for project owner review and approval.     │
+│ - Downloadable: Exportable on-demand via Auxiliary Pane Three-Dots menu (⋮ -> Export)  │
 └────────────────────────────────────────────────────────────────────────────────────────┘
                                            │
                                            ▼
@@ -81,10 +88,12 @@ The TalentForge AI engineering workflow strictly distinguishes between four dist
                                            ▼
 ┌────────────────────────────────────────────────────────────────────────────────────────┐
 │ ARTIFACT 4: TRANSIENT DOWNLOADABLE FINAL WALKTHROUGH (walkthrough.md)                  │
-│ - Location: Conversation / UI Artifact Attachment ONLY (<appDataDir>/brain/.../walk)   │
+│ - Primary Artifact: Conversation / UI Attachment (<appDataDir>/brain/.../walk)         │
+│ - Preferred Export Destination: /Users/sujal/Downloads/ (Manual Owner UI Save)         │
+│ - Existing Fallback: /Users/sujal/Downloads/TalentForge-Artifacts/ (Zero Script Copy)  │
 │ - Purpose: Complete 45-point evidence-based final implementation walkthrough.          │
 │ - Persistence: MUST NOT exist in workspace/repository (.antigravity/, .agents/, docs/) │
-│ - Downloadable: Available in Antigravity UI for project owner inspection.              │
+│ - Downloadable: Exportable on-demand via Auxiliary Pane Three-Dots menu (⋮ -> Export)  │
 └────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -123,12 +132,14 @@ Antigravity chat responses MUST remain concise:
 
 ---
 
-## 8. Testing, Quality Gates & Autonomous Loop Reopening
+## 8. Testing, Quality Gates & Bounded Autonomous Loop Reopening
 
+- **Deep Testing Scope:** Every applicable subphase MUST execute baseline checks (`pytest`, `alembic heads`, `git status`), targeted unit/integration tests, PostgreSQL ORM/constraint/Alembic checks, FastAPI `TestClient`/`AsyncClient` validation & rate-limit tests, multi-tenant + cross-tenant negative tests, mocked AI routing/404-410/cache/single-flight/timeout/retry tests, RAG chunking/cosine/threshold/provenance/citation/2048-dim tests, prompt-injection/privacy tests, and conditional local `/browser` verification using synthetic data only.
+- **Capability Boundaries (Honesty Contract):** Local tests must make 0 real NVIDIA API calls (mocked AI validates routing/failures, not live LLM quality). Live NVIDIA calls require explicit owner authorization, synthetic inputs, strict budgets, and redacted logs. Automated browser checks validate observable local behavior, not pixel perfection. Cloud Render/Neon validation requires authorized staging access.
 - **Dynamic Regression Across All Completed Phases:** Targeted subphase tests $\rightarrow$ current phase cumulative regression $\rightarrow$ dynamic regression of ALL previously completed phases $\rightarrow$ full project regression (`pytest -v`). 100% pass rate required.
 - **4 Static Quality Gates:** Ruff (`0 errors`), Black (`0 diffs`), isort (`0 diffs`), compileall (`0 errors`).
 - **8-View Senior Engineering Audit:** Architecture, Code Quality, Security, Performance, SOLID, Maintainability, Multi-Tenant, and Provider Independence.
-- **Mandatory Loop Reopening Rule:** If ANY test, static check, audit view, or report gate fails during execution, immediately reopen the loop autonomously: `FAIL` $\rightarrow$ `ROOT CAUSE` $\rightarrow$ `FIX` $\rightarrow$ `RETEST` $\rightarrow$ `RERUN REQUIRED VALIDATION`. Do not prompt the user for intermediate failure fixes.
+- **Bounded Loop Reopening Rule:** If ANY test, static check, audit view, or report gate fails during execution, immediately reopen the loop autonomously: `FAIL` $\rightarrow$ `ROOT CAUSE` $\rightarrow$ `MINIMAL FIX` $\rightarrow$ `RETEST` $\rightarrow$ `RERUN REQUIRED VALIDATION`. Enforce a hard cap of **maximum 3 distinct fix/retest cycles** per failing gate with **0 byte-identical retries** (Gravitas Invariant 4). Do not prompt the user for intermediate failure fixes; stop and report genuine external blockers after 3 failed cycles.
 
 ---
 
@@ -146,13 +157,42 @@ Antigravity chat responses MUST remain concise:
 
 ---
 
-## 11. The Authoritative Two-Prompt Human Lifecycle
+## 11. The Authoritative Phase Bootstrap & Two-Prompt Subphase Lifecycle
 
-- **Standard Subphase (Exactly 2 Prompts):**
-  1. **Prompt 1 (`/talentforge-phase-plan`):** Generate exhaustive downloadable `implementation_plan.md` artifact in conversation UI $\rightarrow$ STOP for review & approval. Zero workspace files created. Master plan untouched during planning.
-  2. **Prompt 2 (`/talentforge-subphase`):** Complete autonomous execution end-to-end $\rightarrow$ code $\rightarrow$ unit tests $\rightarrow$ targeted tests $\rightarrow$ current-phase regression $\rightarrow$ dynamic ALL-previously-completed-phase regression $\rightarrow$ full project regression $\rightarrow$ 4 static quality gates $\rightarrow$ 8 senior engineering audits $\rightarrow$ documentation sync $\rightarrow$ permanent 29-section report in `docs/phase_reports/` $\rightarrow$ master plan sync ($\le 100$ new non-blank lines) $\rightarrow$ transient downloadable `walkthrough.md` artifact in conversation UI $\rightarrow$ concise chat status & termination.
+- **Stage A — Permanent Phase Master Plan Bootstrap (Once per Phase, Before Subphase `<P>.1` Planning):**
+  - Create `docs/phase_reports/phase_<P>_<NAME>/PHASE_<P>_IMPLEMENTATION_PLAN.md` (Artifact 1) defining the exact Phase name, all exact subphase names/sequence, scope/dependencies/boundaries, shared architecture/DB/tenant/security/AI-routing/testing/reporting contracts, Phase DoR/DoD, and future-phase boundaries. Do NOT copy detailed subphase blueprints into it.
+  - Review & verify before beginning individual Subphase `<P>.1` planning.
+- **Stage B & Stage C — Standard Subphase Lifecycle (One Subphase at a Time, Exactly 2 Prompts):**
+  1. **Stage B — Prompt 1 (`/talentforge-phase-plan`):** Plan one subphase at a time $\rightarrow$ generate exhaustive downloadable `implementation_plan.md` artifact (Artifact 2) in conversation UI $\rightarrow$ STOP for review & approval. Zero workspace files created. Existing Master Phase Plan remains untouched during individual subphase planning.
+  2. **Stage C — Prompt 2 (`/talentforge-subphase`):** Complete autonomous execution end-to-end $\rightarrow$ coordinate bounded 8-role team $\rightarrow$ code $\rightarrow$ unit tests $\rightarrow$ targeted tests $\rightarrow$ current-phase regression $\rightarrow$ dynamic ALL-previously-completed-phase regression $\rightarrow$ full project regression $\rightarrow$ 4 static quality gates $\rightarrow$ 8 senior engineering audits $\rightarrow$ permanent 29-section report in `docs/phase_reports/` (Artifact 3) $\rightarrow$ master plan sync ($\le 100$ new non-blank lines) $\rightarrow$ documentation sync $\rightarrow$ transient downloadable `walkthrough.md` artifact in conversation UI (Artifact 4) $\rightarrow$ STOP before the next subphase until owner approval.
 - **Plan Correction Exception Case (Maximum 3 Prompts):**
   1. **Prompt 1:** `/talentforge-phase-plan`
   2. **Prompt 2 (Optional):** `/goal` (reconcile plan artifact $\rightarrow$ STOP for approval)
   3. **Prompt 3:** `/talentforge-subphase` (complete autonomous execution $\rightarrow$ STOP)
-- **No Normal Prompt 4:** Testing, fixing, regressions, audits, documentation, reports, and walkthroughs are mandatory autonomous components of Prompt 2 (`/talentforge-subphase`). Separate verification prompts are prohibited in the standard lifecycle.
+- **No Normal Prompt 4:** Testing, fixing, regressions, audits, documentation, reports, and walkthroughs are mandatory autonomous components of `/talentforge-subphase`. Separate verification prompts are prohibited in the standard lifecycle.
+
+---
+
+## 12. Bounded 8-Role Multi-Agent Architecture, Command Integration & Single-Writer Invariant
+
+- **Bounded 8-Role Team Structure (With Scope, Deliverables, Dependencies & Reporting):**
+  1. **Lead Coordinator / Architect (Monitor & Single Writer):** Owns scope, task decomposition, dependency control, architecture conformance, Single-Writer integration, bounded retry control, doc sync, and Artifacts 1/3/4. Monitors all agents and collects deliverables.
+  2. **Repository Investigator (Read-Only):** Architecture, dependencies, source, `docs/`, and database reconnaissance; reports structured file/line maps to Coordinator.
+  3. **Backend Engineer / Reviewer (Scoped):** FastAPI routes, Pydantic schemas, Services, SQLAlchemy repositories, and Alembic migrations; submits scoped diffs/reviews to Coordinator.
+  4. **Frontend Engineer / Reviewer (Scoped):** Jinja2 templates, HTML, Tailwind CSS, and Vanilla JS; builds/reviews UI after Backend API contracts stabilize.
+  5. **Test Engineer (QA & Gates):** Test design, execution, coverage-gap analysis, dynamic phase regressions, and 4 static quality gates; reports raw terminal outputs to Coordinator and Role 8.
+  6. **Security Reviewer (Read-Only):** Independent audit of secrets, `repr=False`, prompt injection, `company_id` multi-tenant isolation, and `AIEngine`/`ModelRouter`/NVIDIA boundaries; blocks closure on FAIL.
+  7. **Browser / UI Tester (Conditional Local Inspector):** Drives Chrome DevTools (`/browser`) against `http://127.0.0.1:8000` using synthetic data ONLY when UI/routes/docs change; never uploads confidential HR data; cleanly stops server.
+  8. **Independent Senior Verifier (Adversarial Audit):** Independently challenges diffs, raw test evidence, and completion claims across all 8 senior views, issuing final `VERDICT: PASS` or `VERDICT: FAIL`.
+- **Structured Relay & Peer Communication:** Agents exchange structured findings (file paths, line numbers, raw outputs, risks, blockers). Use native peer messaging where supported (e.g., `/swarm` board); otherwise the Lead Coordinator acts as the structured relay. Never claim direct agent communication occurred without evidence.
+- **Single-Writer Safety Invariant:** Read-only investigations and reviews may run in parallel. Isolated workspaces (`workspace:"share"`) are permitted only when safe and verified; shared repository mutations, migrations, and shared test runs are serialized strictly through the Lead Coordinator. Concurrent edits to the same file are prohibited.
+- **Automatic Antigravity Command & Skill Integration:** While `/talentforge-phase-plan`, `/talentforge-subphase`, and `/gravitas` remain the authoritative entrypoints, the Lead Coordinator automatically invokes supported capabilities when relevant (without requiring the owner to name them): `/teamwork` (bounded team coordination, falling back to subagents if unavailable), `/swarm` (genuinely independent parallel recon/reviews), `/boost` (deep reasoning & adversarial senior audits), `/plan` (internal Stage C decomposition without extra approval prompts), `/browser` (conditional local UI verification only), `/generative_ui` (material visual/test clarity), and `/learn` (durable convention capture). Always verify runtime availability; never invoke commands merely for decoration or claim unavailable commands ran.
+
+---
+
+## 13. Active Provider & Database Invariants
+
+- **Active Inference Provider (NVIDIA Only):** NVIDIA NIM is the exclusive active inference provider. Groq, Together AI, Ollama, or unauthorized provider switching are strictly prohibited. All calls route through `AIEngine -> ModelRouter -> centralized config/registry -> BaseAIClient adapter -> NVIDIA NIM`. Compatible NVIDIA model replacements are handled centrally whenever protocol and capabilities (including embedding dimensions) permit—never claim a replacement is one-file-only if dimension or protocol changes require migration/re-embedding.
+- **HTTP 404/410 Error Contract:** Normalized as non-transient with 0 retries. Retired models do not enter retry or fallback loops.
+- **Database Schema Invariant (Alembic 0008 / 2048-Dim):** Alembic revision head invariant at `0008 (head)`. `policy_chunks.embedding` is `Vector(2048)` indexed via HNSW halfvec cosine index. Backward compatibility for legacy 1024-dim models is maintained in model configuration without altering the active 2048-dim retrieval path. Zero unauthorized migrations, downgrades, or resets; never substitute SQLite for PostgreSQL-dependent validation.
+- **Strict Prohibition on Automated Downloads Copying:** Scripts must never copy, move, or automatically export files to `~/Downloads/`. Artifact export is strictly an owner-controlled manual UI action. Preferred destination: `/Users/sujal/Downloads/`; existing directory fallback: `/Users/sujal/Downloads/TalentForge-Artifacts/`.

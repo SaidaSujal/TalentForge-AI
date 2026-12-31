@@ -26,15 +26,18 @@ from app.core.config import settings
 from app.core.errors import (
     AIAuthError,
     AIEntitlementError,
+    AIInvalidRequestError,
     AIModelUnavailableError,
+    AIQuotaExhaustedError,
     AIRateLimitError,
     AIServiceError,
     AITimeoutError,
+    ForeignKeyViolationError,
     PromptInjectionViolationError,
 )
 from app.db.repositories.ai_cache import AICacheRepository
 from app.db.repositories.ai_history import AIHistoryRepository
-from app.db.repositories.audit import AuditRepository
+from app.db.repositories.audit import AuditRepository, record_security_audit_event
 from app.services.ai.contracts import AIEmbeddingResponse, BaseAIClient
 from app.services.ai.errors import AIDimensionMismatchError
 from app.services.ai.model_router import AIClientFactory, ModelAlias, model_router
@@ -117,6 +120,16 @@ def _sanitize_input_summary(prompt_variables: Dict[str, Any]) -> str:
         "resume",
         "document",
         "payload",
+        "email",
+        "first_name",
+        "last_name",
+        "employee_name",
+        "candidate_name",
+        "phone",
+        "salary",
+        "notes",
+        "observations",
+        "peer_feedback",
     }
 
     for k, v in prompt_variables.items():
@@ -170,6 +183,8 @@ def is_eligible_for_backup_fallback(exc: Exception) -> bool:
             AIAuthError,
             AIEntitlementError,
             AIRateLimitError,
+            AIQuotaExhaustedError,
+            AIInvalidRequestError,
             AIDimensionMismatchError,
         ),
     ):
@@ -177,6 +192,119 @@ def is_eligible_for_backup_fallback(exc: Exception) -> bool:
     if isinstance(exc, (AITimeoutError, AIModelUnavailableError, AIServiceError)):
         return True
     return False
+
+
+def _resolve_default_max_tokens(alias: ModelAlias) -> Optional[int]:
+    """Resolve centralized tier max_tokens default from settings."""
+    if alias == ModelAlias.SMALL:
+        return settings.ai_max_tokens_small
+    if alias == ModelAlias.LARGE:
+        return settings.ai_max_tokens_large
+    if alias == ModelAlias.ADVANCED:
+        return settings.ai_max_tokens_advanced
+    return None
+
+
+def _iter_nested_strings(value: Any):
+    """Yield all string values recursively from dicts and sequences."""
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, (list, tuple)):
+        for item in value:
+            yield from _iter_nested_strings(item)
+    elif isinstance(value, dict):
+        for item in value.values():
+            yield from _iter_nested_strings(item)
+
+
+def _sanitize_policy_context(context_text: str) -> str:
+    """
+    Preserve structural quarantine boundaries emitted by PolicyRetrievalEngine while
+    still running PromptGuard.sanitize() over all content lines.
+    """
+    is_formatted_container = (
+        context_text.startswith("[CONTEXT START]")
+        and context_text.endswith("[CONTEXT END]")
+    ) or ("--- Document:" in context_text and "--- End Chunk ---" in context_text)
+    if not is_formatted_container:
+        return PromptGuard.sanitize(context_text)
+
+    structural_lines = {
+        "[CONTEXT START]",
+        "[CONTEXT END]",
+        "[UNTRUSTED DATA]",
+        "[/UNTRUSTED DATA]",
+    }
+    return "\n".join(
+        line if line in structural_lines else PromptGuard.sanitize(line)
+        for line in context_text.splitlines()
+    )
+
+
+def _sanitize_nested_value(value: Any) -> Any:
+    """Recursively apply PromptGuard.sanitize across strings, lists, and dicts."""
+    if isinstance(value, str):
+        return PromptGuard.sanitize(value)
+    if isinstance(value, list):
+        return [_sanitize_nested_value(item) for item in value]
+    if isinstance(value, tuple):
+        return tuple(_sanitize_nested_value(item) for item in value)
+    if isinstance(value, dict):
+        return {k: _sanitize_nested_value(v) for k, v in value.items()}
+    return value
+
+
+async def _record_audit_safe(
+    db: AsyncSession,
+    company_id: uuid.UUID,
+    payload: Dict[str, Any],
+) -> None:
+    """Persist AuditLog in a savepoint with user_id=None fallback on FK violation."""
+    try:
+        async with db.begin_nested():
+            await AuditRepository(db, company_id).create(payload)
+    except ForeignKeyViolationError:
+        if payload.get("user_id") is not None:
+            try:
+                async with db.begin_nested():
+                    fallback = dict(payload)
+                    fallback["user_id"] = None
+                    await AuditRepository(db, company_id).create(fallback)
+            except Exception as fallback_err:
+                logger.warning(
+                    "AuditLog fallback write failed: %s",
+                    type(fallback_err).__name__,
+                )
+    except Exception as audit_err:
+        logger.warning("AuditLog write failed: %s", audit_err)
+
+
+async def _create_history_safe(
+    db: AsyncSession,
+    company_id: uuid.UUID,
+    payload: Dict[str, Any],
+) -> Optional[uuid.UUID]:
+    """Persist AIHistory in a savepoint with user_id=None fallback on FK violation."""
+    try:
+        async with db.begin_nested():
+            rec = await AIHistoryRepository(db, company_id).create(payload)
+            return rec.id
+    except ForeignKeyViolationError:
+        if payload.get("user_id") is not None:
+            try:
+                async with db.begin_nested():
+                    fallback = dict(payload)
+                    fallback["user_id"] = None
+                    rec = await AIHistoryRepository(db, company_id).create(fallback)
+                    return rec.id
+            except Exception as fallback_err:
+                logger.warning(
+                    "AIHistory fallback write failed: %s",
+                    type(fallback_err).__name__,
+                )
+    except Exception as hist_err:
+        logger.warning("AIHistory persistence failed: %s", hist_err)
+    return None
 
 
 class AIEngine:
@@ -307,41 +435,31 @@ class AIEngine:
             }
 
             input_summary = _sanitize_input_summary(prompt_variables)
-            history_id: Optional[uuid.UUID] = None
-
-            # Persist AIHistory record (Savepoint Isolated)
-            try:
-                async with db.begin_nested():
-                    history_repo = AIHistoryRepository(db, company_id)
-                    history_rec = await history_repo.create(
-                        {
-                            "user_id": user_id,
-                            "request_id": request_id,
-                            "module": module,
-                            "task_type": task_type,
-                            "provider": "local",
-                            "model_used": "local_rules_engine",
-                            "prompt_template_name": task_type,
-                            "prompt_hash": hashlib.sha256(
-                                task_type.encode("utf-8")
-                            ).hexdigest(),
-                            "input_summary": input_summary,
-                            "input_metadata_json": metadata,
-                            "response_text": response_text,
-                            "prompt_tokens": 0,
-                            "completion_tokens": 0,
-                            "total_tokens": 0,
-                            "latency_ms": max(0, int(round(latency_ms))),
-                            "estimated_cost": Decimal("0.000000"),
-                            "cache_hit": False,
-                        }
-                    )
-                    history_id = history_rec.id
-            except Exception as exc:
-                logger.warning(
-                    "AIHistory persistence failed for LOCAL execution — returning result with degraded telemetry: %s",
-                    exc,
-                )
+            history_id = await _create_history_safe(
+                db,
+                company_id,
+                {
+                    "user_id": user_id,
+                    "request_id": request_id,
+                    "module": module,
+                    "task_type": task_type,
+                    "provider": "local",
+                    "model_used": "local_rules_engine",
+                    "prompt_template_name": task_type,
+                    "prompt_hash": hashlib.sha256(
+                        task_type.encode("utf-8")
+                    ).hexdigest(),
+                    "input_summary": input_summary,
+                    "input_metadata_json": metadata,
+                    "response_text": response_text,
+                    "prompt_tokens": 0,
+                    "completion_tokens": 0,
+                    "total_tokens": 0,
+                    "latency_ms": max(0, int(round(latency_ms))),
+                    "estimated_cost": Decimal("0.000000"),
+                    "cache_hit": False,
+                },
+            )
 
             return EngineResult(
                 response_text=response_text,
@@ -367,31 +485,28 @@ class AIEngine:
         # ─── PATH B: AI-REQUIRED EXECUTION ────────────────────────────────────
         # Step 4: Security Guard Scanning
         for var_name, var_val in prompt_variables.items():
-            if isinstance(var_val, str) and PromptGuard.scan_injection(var_val):
-                # Savepoint-isolated AuditLog write for blocked prompt injection
-                try:
-                    async with db.begin_nested():
-                        audit_repo = AuditRepository(db, company_id)
-                        await audit_repo.create(
-                            {
-                                "user_id": user_id,
-                                "module": "security",
-                                "action": "PROMPT_INJECTION_BLOCKED",
-                                "entity_type": "ai_task",
-                                "entity_id": task_type,
-                                "metadata_json": {
-                                    "task_type": task_type,
-                                    "module": module,
-                                    "variable_name": var_name,
-                                    "reason_code": "PROMPT_INJECTION_DETECTED",
-                                },
-                            }
-                        )
-                except Exception as audit_exc:
-                    logger.warning(
-                        "AuditLog write failed for prompt injection event: %s",
-                        audit_exc,
-                    )
+            if any(
+                PromptGuard.scan_injection(str_item)
+                for str_item in _iter_nested_strings(var_val)
+            ):
+                # Durable + savepoint-isolated AuditLog write for blocked prompt injection
+                await record_security_audit_event(
+                    db,
+                    company_id,
+                    {
+                        "user_id": user_id,
+                        "module": "security",
+                        "action": "PROMPT_INJECTION_BLOCKED",
+                        "entity_type": "ai_task",
+                        "entity_id": task_type,
+                        "metadata_json": {
+                            "task_type": task_type,
+                            "module": module,
+                            "variable_name": var_name,
+                            "reason_code": "PROMPT_INJECTION_DETECTED",
+                        },
+                    },
+                )
 
                 # ALWAYS raise the original security exception
                 raise PromptInjectionViolationError(
@@ -399,12 +514,16 @@ class AIEngine:
                 )
 
         # Sanitize variables for compilation
-        sanitized_vars: Dict[str, Any] = {}
-        for k, v in prompt_variables.items():
-            if isinstance(v, str):
-                sanitized_vars[k] = PromptGuard.sanitize(v)
-            else:
-                sanitized_vars[k] = v
+        sanitized_vars: Dict[str, Any] = {
+            k: (
+                _sanitize_policy_context(v)
+                if task_type == "policy_reasoning"
+                and k == "context"
+                and isinstance(v, str)
+                else _sanitize_nested_value(v)
+            )
+            for k, v in prompt_variables.items()
+        }
 
         # Step 5: Prompt Template Lookup & Compilation
         if task_type == "embedding":
@@ -493,39 +612,29 @@ class AIEngine:
                 }
 
                 input_summary = _sanitize_input_summary(prompt_variables)
-                history_id = None
-
-                # Persist AIHistory record for CACHE_HIT (Savepoint Isolated)
-                try:
-                    async with db.begin_nested():
-                        history_repo = AIHistoryRepository(db, company_id)
-                        history_rec = await history_repo.create(
-                            {
-                                "user_id": user_id,
-                                "request_id": request_id,
-                                "module": module,
-                                "task_type": task_type,
-                                "provider": provider_name,
-                                "model_used": model_id,
-                                "prompt_template_name": prompt_template_name,
-                                "prompt_hash": prompt_hash,
-                                "input_summary": input_summary,
-                                "input_metadata_json": metadata,
-                                "response_text": cache_entry.response_text,
-                                "prompt_tokens": 0,
-                                "completion_tokens": 0,
-                                "total_tokens": 0,
-                                "latency_ms": max(0, int(round(latency_ms))),
-                                "estimated_cost": Decimal("0.000000"),
-                                "cache_hit": True,
-                            }
-                        )
-                        history_id = history_rec.id
-                except Exception as hist_exc:
-                    logger.warning(
-                        "AIHistory persistence failed for CACHE_HIT execution: %s",
-                        hist_exc,
-                    )
+                history_id = await _create_history_safe(
+                    db,
+                    company_id,
+                    {
+                        "user_id": user_id,
+                        "request_id": request_id,
+                        "module": module,
+                        "task_type": task_type,
+                        "provider": provider_name,
+                        "model_used": model_id,
+                        "prompt_template_name": prompt_template_name,
+                        "prompt_hash": prompt_hash,
+                        "input_summary": input_summary,
+                        "input_metadata_json": metadata,
+                        "response_text": cache_entry.response_text,
+                        "prompt_tokens": 0,
+                        "completion_tokens": 0,
+                        "total_tokens": 0,
+                        "latency_ms": max(0, int(round(latency_ms))),
+                        "estimated_cost": Decimal("0.000000"),
+                        "cache_hit": True,
+                    },
+                )
 
                 return EngineResult(
                     response_text=cache_entry.response_text,
@@ -556,19 +665,31 @@ class AIEngine:
             normalized_key=cache_key,
         )
 
+        effective_max_tokens = (
+            max_tokens if max_tokens is not None else _resolve_default_max_tokens(alias)
+        )
+
         async def _invoke_provider_flight() -> Any:
             client: BaseAIClient = AIClientFactory.get_active_client(provider_config)
-            if alias == ModelAlias.EMBEDDING:
-                return await client.generate_embeddings(
-                    model_id=model_id,
-                    text=compiled_prompt,
-                )
-            else:
+            try:
+                if alias == ModelAlias.EMBEDDING:
+                    try:
+                        return await client.generate_embeddings(
+                            model_id=model_id,
+                            text=compiled_prompt,
+                            dimensions=settings.ai_embedding_dimensions,
+                            input_type="query",
+                        )
+                    except TypeError:
+                        return await client.generate_embeddings(
+                            model_id=model_id,
+                            text=compiled_prompt,
+                        )
                 try:
                     return await client.generate_completion(
                         model_id=model_id,
                         prompt=compiled_prompt,
-                        max_tokens=max_tokens,
+                        max_tokens=effective_max_tokens,
                     )
                 except Exception as primary_exc:
                     backup_route = model_router.resolve_backup_chat_route(task_type)
@@ -585,11 +706,16 @@ class AIEngine:
                                 task_type,
                             )
                             b_client = AIClientFactory.get_active_client(b_config)
-                            backup_resp = await b_client.generate_completion(
-                                model_id=b_model_id,
-                                prompt=compiled_prompt,
-                                max_tokens=max_tokens,
-                            )
+                            try:
+                                backup_resp = await b_client.generate_completion(
+                                    model_id=b_model_id,
+                                    prompt=compiled_prompt,
+                                    max_tokens=effective_max_tokens,
+                                )
+                            finally:
+                                b_close = getattr(b_client, "close", None)
+                                if callable(b_close):
+                                    await b_close()
                             if hasattr(backup_resp, "metadata") and isinstance(
                                 backup_resp.metadata, dict
                             ):
@@ -600,6 +726,10 @@ class AIEngine:
                                 ).__name__
                             return backup_resp
                     raise primary_exc
+            finally:
+                close_fn = getattr(client, "close", None)
+                if callable(close_fn):
+                    await close_fn()
 
         flight_resp = await single_flight_coordinator.execute(
             sf_key, _invoke_provider_flight
@@ -691,6 +821,21 @@ class AIEngine:
             metadata["primary_failure"] = comp_resp.metadata.get("primary_failure")
 
         # Step 8: Savepoint-Isolated Cache & History Persistence
+        used_reasoning_fallback = bool(
+            alias != ModelAlias.EMBEDDING
+            and getattr(raw_resp_obj, "metadata", None)
+            and raw_resp_obj.metadata.get("reasoning_fallback")
+        )
+        safe_response_text = response_text
+        if used_reasoning_fallback:
+            if (
+                struct_res.validation_status != ValidationStatus.INVALID_FAILED
+                and struct_res.validated_data is not None
+            ):
+                safe_response_text = struct_res.validated_data.model_dump_json()
+            else:
+                safe_response_text = "[REDACTED_COT_INVALID_OUTPUT]"
+
         # A. AICache Upsert — CRITICAL SAFETY INVARIANT 8: Invalid output is NEVER cached!
         if struct_res.validation_status != ValidationStatus.INVALID_FAILED:
             try:
@@ -705,7 +850,7 @@ class AIEngine:
                         task_type=task_type,
                         provider=provider_name,
                         model_used=model_id,
-                        response_text=response_text,
+                        response_text=safe_response_text,
                         expires_at=expires_at,
                         token_count=completion_tokens,
                     )
@@ -723,37 +868,29 @@ class AIEngine:
 
         # B. AIHistory Insert
         input_summary = _sanitize_input_summary(prompt_variables)
-        history_id = None
-        try:
-            async with db.begin_nested():
-                history_repo = AIHistoryRepository(db, company_id)
-                history_rec = await history_repo.create(
-                    {
-                        "user_id": user_id,
-                        "request_id": request_id,
-                        "module": module,
-                        "task_type": task_type,
-                        "provider": provider_name,
-                        "model_used": model_id,
-                        "prompt_template_name": prompt_template_name,
-                        "prompt_hash": prompt_hash,
-                        "input_summary": input_summary,
-                        "input_metadata_json": metadata,
-                        "response_text": response_text,
-                        "prompt_tokens": prompt_tokens,
-                        "completion_tokens": completion_tokens,
-                        "total_tokens": total_tokens,
-                        "latency_ms": max(0, int(round(latency_ms))),
-                        "estimated_cost": estimated_cost,
-                        "cache_hit": False,
-                    }
-                )
-                history_id = history_rec.id
-        except Exception as hist_write_err:
-            logger.warning(
-                "AIHistory write failed for PROVIDER_CALL execution: %s",
-                hist_write_err,
-            )
+        history_id = await _create_history_safe(
+            db,
+            company_id,
+            {
+                "user_id": user_id,
+                "request_id": request_id,
+                "module": module,
+                "task_type": task_type,
+                "provider": provider_name,
+                "model_used": model_id,
+                "prompt_template_name": prompt_template_name,
+                "prompt_hash": prompt_hash,
+                "input_summary": input_summary,
+                "input_metadata_json": metadata,
+                "response_text": safe_response_text,
+                "prompt_tokens": prompt_tokens,
+                "completion_tokens": completion_tokens,
+                "total_tokens": total_tokens,
+                "latency_ms": max(0, int(round(latency_ms))),
+                "estimated_cost": estimated_cost,
+                "cache_hit": False,
+            },
+        )
 
         return EngineResult(
             response_text=response_text,
@@ -790,12 +927,13 @@ class AIEngine:
         pgvector schema dimension validation.
         """
         alias, model_id, provider_config = model_router.resolve_route(task_type)
+        owns_client = client is None
         active_client = client or AIClientFactory.get_active_client(provider_config)
 
         text_hash = hashlib.sha256(text.encode("utf-8")).hexdigest()
         sf_key = build_single_flight_key(
             company_id=company_id,
-            operation="embedding",
+            operation="embedding" if alias == ModelAlias.EMBEDDING else "completion",
             task_or_model=f"{task_type}:{model_id}",
             normalized_key=text_hash,
         )
@@ -804,13 +942,40 @@ class AIEngine:
         expected_dim = (
             caps.embedding_dimensions
             if caps and caps.embedding_dimensions is not None
-            else getattr(settings, "ai_embedding_dimensions", 1024)
+            else getattr(settings, "ai_embedding_dimensions", 2048)
         )
 
+        embed_kwargs = dict(kwargs)
+        if embed_kwargs.get("dimensions") is None:
+            embed_kwargs["dimensions"] = expected_dim
+
         async def _embed_flight() -> AIEmbeddingResponse:
-            resp = await active_client.generate_embeddings(
-                model_id=model_id, text=text, **kwargs
-            )
+            try:
+                resp = await active_client.generate_embeddings(
+                    model_id=model_id, text=text, **embed_kwargs
+                )
+            except TypeError:
+                fallback_kwargs = {
+                    k: v
+                    for k, v in embed_kwargs.items()
+                    if k not in ("dimensions", "input_type")
+                }
+                if "input_type" in embed_kwargs:
+                    try:
+                        resp = await active_client.generate_embeddings(
+                            model_id=model_id,
+                            text=text,
+                            input_type=embed_kwargs["input_type"],
+                            **fallback_kwargs,
+                        )
+                    except TypeError:
+                        resp = await active_client.generate_embeddings(
+                            model_id=model_id, text=text, **fallback_kwargs
+                        )
+                else:
+                    resp = await active_client.generate_embeddings(
+                        model_id=model_id, text=text, **fallback_kwargs
+                    )
             if len(resp.embedding) != expected_dim:
                 raise AIDimensionMismatchError(
                     expected=expected_dim,
@@ -820,7 +985,13 @@ class AIEngine:
                 )
             return resp
 
-        return await single_flight_coordinator.execute(sf_key, _embed_flight)
+        try:
+            return await single_flight_coordinator.execute(sf_key, _embed_flight)
+        finally:
+            if owns_client:
+                close_fn = getattr(active_client, "close", None)
+                if callable(close_fn):
+                    await close_fn()
 
 
 # Module-level singleton instance

@@ -1,7 +1,7 @@
 # Phase 9 — Deployment
 
 ## Phase Objective
-Deploy TalentForge AI to cloud servers. The production architecture uses Render for FastAPI backend hosting and Neon for serverless PostgreSQL. The setup includes SSL/TLS configurations, CORS hardening, migrations runner automation, health checks, log aggregation, and verification of automated backups.
+Deploy TalentForge AI to cloud infrastructure. The owner-selected production target is **Render (Web Service)** for the FastAPI application and **Neon (PostgreSQL + pgvector)** for managed PostgreSQL *(Vercel + Neon was previously considered and revoked)*. The setup includes SSL/TLS configurations, CORS hardening, Neon async connection pooling, migration execution strategy (`0008 (head)`), health checks (`/api/v1/health`), log aggregation, ephemeral storage handling, and verification of automated backups.
 
 ## Current Progress
 - **Current Completion Percentage:** 0% (Pending)
@@ -20,7 +20,7 @@ Deploy TalentForge AI to cloud servers. The production architecture uses Render 
 - **Status:** ⏳ PENDING
 
 ### [Subphase 9.2] Render Infrastructure Setup
-- **Objective:** Configure Render Web Service, map custom domains, enforce HTTPS, and hook up logging dashboards.
+- **Objective:** Configure Render Web Service (`render.yaml`), map custom domains, enforce HTTPS, set dashboard environment variables, assess ephemeral storage/background jobs/logging, and validate `/api/v1/health`.
 - **Status:** ⏳ PENDING
 
 ### [Subphase 9.3] Health & Monitoring Check

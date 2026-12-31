@@ -85,9 +85,9 @@ Generates technical questions, HR questions, scenario-based questions, evaluatio
 The platform uses multiple NVIDIA models instead of a single model.
 
 - Small LLM → Simple writing tasks.
-- Medium LLM → Resume analysis.
-- Large LLM → Complex HR reasoning.
-- Embedding Model → RAG document indexing.
+- Large LLM → Resume analysis, policy reasoning, performance reviews, retention strategy, learning paths.
+- Advanced LLM → Complex workforce analysis & multi-step insights.
+- Embedding Model → RAG document indexing (2048-dim; currently `BLOCKED` for hosted inference, not officially deprecated).
 
 Model routing automatically selects the most efficient model for each request to minimize API usage.
 
@@ -147,4 +147,4 @@ TalentForge AI should function as a complete HR Intelligence Platform capable of
 ---
 
 **Version:** 1.0  
-**Status:** Architecture Phase
+**Status:** Phases 0–5 Completed (8/8 Core HR Modules: 5.1–5.8); Phases 6, 7, 9, 10 Pending

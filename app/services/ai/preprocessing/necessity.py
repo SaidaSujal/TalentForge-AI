@@ -283,6 +283,14 @@ class AINecessityEvaluator:
         norm_target = set(TabularCleaner.normalize_skills(target_skills))
 
         missing_skills = sorted(list(norm_target - norm_current))
+        if not norm_target and data.get("skills_gap"):
+            raw_gap = data["skills_gap"]
+            gap_items = (
+                [item.strip() for item in raw_gap.split(",")]
+                if isinstance(raw_gap, str)
+                else raw_gap
+            )
+            missing_skills = TabularCleaner.normalize_skills(gap_items)
 
         metrics = TokenMetricsEstimator.calculate_metrics(
             raw_payload=data,

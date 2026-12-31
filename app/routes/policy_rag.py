@@ -36,8 +36,10 @@ from fastapi import (
 )
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.core.rate_limiter import ai_limit, auth_limit, limiter, public_limit
 from app.core.security import DemoUser, get_current_user
+from app.db.models.policy_document import PolicyDocumentStatus
 from app.db.session import get_db
 from app.schemas.common import SuccessResponse
 from app.schemas.policy_rag import (
@@ -84,7 +86,7 @@ async def upload_policy_document(
     company_id = uuid.UUID(str(current_user.company_id))
     user_id = uuid.UUID(str(current_user.id)) if current_user.id else None
 
-    file_bytes = await file.read()
+    file_bytes = await file.read(settings.max_upload_size_bytes + 1)
     doc = await service.ingest_document(
         db=db,
         company_id=company_id,
@@ -116,8 +118,8 @@ async def list_policy_documents(
     skip: int = Query(0, ge=0, description="Offset for pagination"),
     limit: int = Query(20, ge=1, le=100, description="Page size limit"),
     category: Optional[str] = Query(None, description="Filter by category"),
-    status: Optional[str] = Query(
-        None, description="Filter by status (uploaded, indexed, failed)"
+    status: Optional[PolicyDocumentStatus] = Query(
+        None, description="Filter by status (uploaded, indexed, failed, archived)"
     ),
     db: AsyncSession = Depends(get_db),
     current_user: DemoUser = Depends(get_current_user),

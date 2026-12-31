@@ -3,10 +3,10 @@
 TalentForge AI — Combined Phase 1–4 Release Gate Validation Script
 ===================================================================
 Strictly bounded, empirical validation of real NVIDIA hosted inference across all roles:
-1. Small Generation: meta/llama-3.2-11b-vision-instruct (job description / HR chat)
-2. Large Reasoning: openai/gpt-oss-20b (policy reasoning / structured analysis)
-3. Advanced Reasoning: nvidia/nemotron-3-super-120b-a12b (workforce analytics)
-4. Embeddings: nvidia/nemotron-3-embed-1b (2048-dimensional contract verification)
+1. Small Generation: nvidia/nemotron-3.5-bolt-e4b (job description / HR chat)
+2. Large Reasoning: nvidia/nemotron-3.5-lightning-30b-a3b (policy reasoning / structured analysis)
+3. Advanced Reasoning: nvidia/nemotron-3.5-super-vl-120b-a12b (workforce analytics)
+4. Embeddings: nvidia/nemotron-3.5-embed-1b (2048-dimensional contract verification)
 5. End-to-end Grounded Policy RAG Path (document ingestion, query, citations, cache hit)
 6. Backup Model & Failure Policy Verification
 
@@ -42,7 +42,6 @@ from app.db.models import Company, User
 from app.db.session import AsyncSessionLocal
 from app.services.ai.adapters.openai_compatible import OpenAICompatibleAdapter
 from app.services.ai.contracts import ProviderConfig
-from app.services.ai.model_router import ModelAlias, model_router
 from app.services.policy_rag.contracts import PolicyChatResponse
 from app.services.policy_rag.service import PolicyRAGService
 
@@ -167,8 +166,15 @@ async def run_release_gate(mode: str = "matrix_d") -> Dict[str, Any]:
     )
     base_url = settings.ai_base_url or settings.nvidia_base_url
 
-    if not api_key or api_key.strip() in ("", "placeholder", "your-api-key-here", "mock-key"):
-        print("  \033[91m[FAIL] NVIDIA API key is not configured or placeholder.\033[0m")
+    if not api_key or api_key.strip() in (
+        "",
+        "placeholder",
+        "your-api-key-here",
+        "mock-key",
+    ):
+        print(
+            "  \033[91m[FAIL] NVIDIA API key is not configured or placeholder.\033[0m"
+        )
         return {"status": "FAILED", "reason": "API key not configured"}
 
     # Distinct 4 model roles
@@ -197,7 +203,9 @@ async def run_release_gate(mode: str = "matrix_d") -> Dict[str, Any]:
     print(f"  [CONFIG] Role 1 (Small Generation):    {small_model}")
     print(f"  [CONFIG] Role 2 (Large Reasoning):     {large_model}")
     print(f"  [CONFIG] Role 3 (Advanced Reasoning):  {advanced_model}")
-    print(f"  [CONFIG] Role 4 (Embeddings):          {embedding_model} ({embedding_dim}-dim)")
+    print(
+        f"  [CONFIG] Role 4 (Embeddings):          {embedding_model} ({embedding_dim}-dim)"
+    )
     print("  [CONFIG] Four Distinct IDs Verified:   YES")
 
     client_config = ProviderConfig(
@@ -236,7 +244,7 @@ async def run_release_gate(mode: str = "matrix_d") -> Dict[str, Any]:
         # ── MATRIX D: Validate all three chat roles + embedding role individually ──
         if mode == "matrix_d":
             # 1. Small generation
-            print("\n  === TEST 1: SMALL GENERATION (META/LLAMA-3.2-11B-VISION-INSTRUCT) ===")
+            print(f"\n  === TEST 1: SMALL GENERATION ({small_model.upper()}) ===")
             t0 = time.perf_counter()
             resp_small = await adapter.generate_completion(
                 model_id=small_model,
@@ -256,8 +264,12 @@ async def run_release_gate(mode: str = "matrix_d") -> Dict[str, Any]:
                 total_tokens=resp_small.total_tokens,
             )
             print(f"  [SMALL] Output: {repr(resp_small.text[:80])}...")
-            print(f"  [SMALL] Latency: {lat_small:.1f}ms, Tokens: {resp_small.total_tokens}")
-            assert resp_small.text and resp_small.text.strip(), "Small model output was empty"
+            print(
+                f"  [SMALL] Latency: {lat_small:.1f}ms, Tokens: {resp_small.total_tokens}"
+            )
+            assert (
+                resp_small.text and resp_small.text.strip()
+            ), "Small model output was empty"
             results["roles_verified"]["small_generation"] = {
                 "model": small_model,
                 "latency_ms": lat_small,
@@ -266,7 +278,7 @@ async def run_release_gate(mode: str = "matrix_d") -> Dict[str, Any]:
             }
 
             # 2. Large reasoning
-            print("\n  === TEST 2: LARGE REASONING (OPENAI/GPT-OSS-20B) ===")
+            print(f"\n  === TEST 2: LARGE REASONING ({large_model.upper()}) ===")
             t0 = time.perf_counter()
             resp_large = await adapter.generate_completion(
                 model_id=large_model,
@@ -286,8 +298,12 @@ async def run_release_gate(mode: str = "matrix_d") -> Dict[str, Any]:
                 total_tokens=resp_large.total_tokens,
             )
             print(f"  [LARGE] Output: {repr(resp_large.text[:80])}...")
-            print(f"  [LARGE] Latency: {lat_large:.1f}ms, Tokens: {resp_large.total_tokens}")
-            assert resp_large.text and resp_large.text.strip(), "Large model output was empty"
+            print(
+                f"  [LARGE] Latency: {lat_large:.1f}ms, Tokens: {resp_large.total_tokens}"
+            )
+            assert (
+                resp_large.text and resp_large.text.strip()
+            ), "Large model output was empty"
             results["roles_verified"]["large_reasoning"] = {
                 "model": large_model,
                 "latency_ms": lat_large,
@@ -296,7 +312,7 @@ async def run_release_gate(mode: str = "matrix_d") -> Dict[str, Any]:
             }
 
             # 3. Advanced reasoning
-            print("\n  === TEST 3: ADVANCED REASONING (NVIDIA/NEMOTRON-3-SUPER-120B-A12B) ===")
+            print(f"\n  === TEST 3: ADVANCED REASONING ({advanced_model.upper()}) ===")
             t0 = time.perf_counter()
             resp_adv = await adapter.generate_completion(
                 model_id=advanced_model,
@@ -316,8 +332,12 @@ async def run_release_gate(mode: str = "matrix_d") -> Dict[str, Any]:
                 total_tokens=resp_adv.total_tokens,
             )
             print(f"  [ADVANCED] Output: {repr(resp_adv.text[:80])}...")
-            print(f"  [ADVANCED] Latency: {lat_adv:.1f}ms, Tokens: {resp_adv.total_tokens}")
-            assert resp_adv.text and resp_adv.text.strip(), "Advanced model output was empty"
+            print(
+                f"  [ADVANCED] Latency: {lat_adv:.1f}ms, Tokens: {resp_adv.total_tokens}"
+            )
+            assert (
+                resp_adv.text and resp_adv.text.strip()
+            ), "Advanced model output was empty"
             results["roles_verified"]["advanced_reasoning"] = {
                 "model": advanced_model,
                 "latency_ms": lat_adv,
@@ -326,7 +346,9 @@ async def run_release_gate(mode: str = "matrix_d") -> Dict[str, Any]:
             }
 
         # 4. Embeddings (Both Matrix C and Matrix D)
-        print(f"\n  === TEST EMBEDDING: {embedding_model} ({embedding_dim} DIMENSIONS) ===")
+        print(
+            f"\n  === TEST EMBEDDING: {embedding_model} ({embedding_dim} DIMENSIONS) ==="
+        )
         t0 = time.perf_counter()
         resp_emb = await adapter.generate_embeddings(
             model_id=embedding_model,
@@ -346,9 +368,13 @@ async def run_release_gate(mode: str = "matrix_d") -> Dict[str, Any]:
             total_tokens=resp_emb.total_tokens,
             extra={"dimensions": len(vec)},
         )
-        print(f"  [EMBED] Length: {len(vec)}, Finite: {all(math.isfinite(x) for x in vec)}")
+        print(
+            f"  [EMBED] Length: {len(vec)}, Finite: {all(math.isfinite(x) for x in vec)}"
+        )
         print(f"  [EMBED] Latency: {lat_emb:.1f}ms, Tokens: {resp_emb.total_tokens}")
-        assert len(vec) == embedding_dim, f"Expected {embedding_dim} dims, got {len(vec)}"
+        assert (
+            len(vec) == embedding_dim
+        ), f"Expected {embedding_dim} dims, got {len(vec)}"
         assert all(math.isfinite(x) for x in vec), "Vector contains non-finite values"
         results["roles_verified"]["embedding"] = {
             "model": embedding_model,
@@ -400,15 +426,19 @@ async def run_release_gate(mode: str = "matrix_d") -> Dict[str, Any]:
                 user_id=user.id,
             )
             lat_ingest = (time.perf_counter() - t0_ingest) * 1000.0
-            tracker.record(
-                call_type="embedding",
-                model_id=embedding_model,
-                task_alias="ingest_document",
-                status_code=200,
-                latency_ms=lat_ingest,
-                total_tokens=doc.chunk_count * 50,
+            ingest_calls = max(1, doc.chunk_count)
+            for _ in range(ingest_calls):
+                tracker.record(
+                    call_type="embedding",
+                    model_id=embedding_model,
+                    task_alias="ingest_document",
+                    status_code=200,
+                    latency_ms=lat_ingest / ingest_calls,
+                    total_tokens=50,
+                )
+            print(
+                f"  [RAG INGEST] Doc ID: {doc.id}, Status: {doc.status.value}, Chunks: {doc.chunk_count}"
             )
-            print(f"  [RAG INGEST] Doc ID: {doc.id}, Status: {doc.status.value}, Chunks: {doc.chunk_count}")
 
             # Grounded Query
             query = "TalentForge AI Corporate Remote Work Policy: How many days per week are employees permitted to work remotely?"
@@ -421,6 +451,13 @@ async def run_release_gate(mode: str = "matrix_d") -> Dict[str, Any]:
             )
             lat_query = (time.perf_counter() - t0_query) * 1000.0
             tracker.record(
+                call_type="embedding",
+                model_id=embedding_model,
+                task_alias="policy_retrieval_query",
+                status_code=200,
+                latency_ms=0.0,
+            )
+            tracker.record(
                 call_type="reasoning",
                 model_id=resp1.model_used or large_model,
                 task_alias="policy_reasoning",
@@ -431,11 +468,15 @@ async def run_release_gate(mode: str = "matrix_d") -> Dict[str, Any]:
                 total_tokens=resp1.prompt_tokens + resp1.completion_tokens,
             )
             print(f"  [RAG CHAT 1] Answer: '{resp1.answer}'")
-            print(f"  [RAG CHAT 1] Confidence: {resp1.confidence_score:.4f}, Citations: {len(resp1.citations)}")
+            print(
+                f"  [RAG CHAT 1] Confidence: {resp1.confidence_score:.4f}, Citations: {len(resp1.citations)}"
+            )
             print(f"  [RAG CHAT 1] Cached: {resp1.cached} (Expected: False)")
 
             assert not resp1.cached, "Chat 1 should be a cache miss"
-            assert resp1.confidence_score >= 0.65, f"Confidence {resp1.confidence_score} should be >= 0.65"
+            assert (
+                resp1.confidence_score >= 0.65
+            ), f"Confidence {resp1.confidence_score} should be >= 0.65"
             assert len(resp1.citations) >= 1, "Expected at least 1 citation"
             assert "2 days" in resp1.answer.lower(), "Answer should mention 2 days"
             results["rag_verified"] = True
@@ -456,12 +497,16 @@ async def run_release_gate(mode: str = "matrix_d") -> Dict[str, Any]:
             print(f"  [RAG CHAT 2] Latency: {lat_cached:.1f}ms")
 
             assert resp2.cached, "Chat 2 must be served from cache"
-            assert calls_delta == 0, f"Cache hit made {calls_delta} external calls (must be 0)"
+            assert (
+                calls_delta == 0
+            ), f"Cache hit made {calls_delta} external calls (must be 0)"
             results["cache_verified"] = True
 
             # Clean rollback
             await session.rollback()
-            print("  [TEARDOWN] Database session cleanly rolled back. Zero test data persisted.")
+            print(
+                "  [TEARDOWN] Database session cleanly rolled back. Zero test data persisted."
+            )
 
         await adapter.close()
         results["status"] = "SUCCESS"
@@ -469,7 +514,9 @@ async def run_release_gate(mode: str = "matrix_d") -> Dict[str, Any]:
         return results
 
     except Exception as exc:
-        print(f"\n  \033[91m[FAIL] Release Gate failed: {type(exc).__name__}: {exc}\033[0m")
+        print(
+            f"\n  \033[91m[FAIL] Release Gate failed: {type(exc).__name__}: {exc}\033[0m"
+        )
         await adapter.close()
         results["status"] = "FAILED"
         results["decision"] = f"B. FAILED: {type(exc).__name__}"
@@ -478,7 +525,9 @@ async def run_release_gate(mode: str = "matrix_d") -> Dict[str, Any]:
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="TalentForge AI Controlled Live Release Gate")
+    parser = argparse.ArgumentParser(
+        description="TalentForge AI Controlled Live Release Gate"
+    )
     parser.add_argument(
         "--mode",
         choices=["matrix_c", "matrix_d"],

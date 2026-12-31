@@ -1,0 +1,212 @@
+{% extends "base.html" %}
+
+{% block title %}Performance Reviews — TalentForge AI{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+    <!-- Advisory Human Review Notice -->
+    <div class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 flex items-start gap-3">
+        <span class="mt-0.5 inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-amber-100 text-amber-800">
+            Advisory
+        </span>
+        <p class="text-sm text-amber-900">
+            <strong>Human review required</strong> — Quantitative goal-completion ratios and AI-drafted performance summaries are advisory decision-support only. No automated compensation, promotion, or termination decisions are performed.
+        </p>
+    </div>
+
+    <!-- Top Grid: Generator Form + Review List -->
+    <div class="grid grid-cols-1 xl:grid-cols-3 gap-6">
+        <!-- Generate Performance Review -->
+        <section class="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-4">
+            <div>
+                <h2 class="text-base font-semibold text-slate-900">Generate Performance Review</h2>
+                <p class="text-xs text-slate-500">Deterministic KPI prep + AI summary (Large model).</p>
+            </div>
+
+            <div id="perf-error-banner" role="alert" class="hidden rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800"></div>
+            <div id="perf-success-banner" role="status" class="hidden rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800"></div>
+
+            <form id="performance-form" class="space-y-3">
+                <div>
+                    <label for="perf-employee-id" class="block text-xs font-medium text-slate-700">Employee *</label>
+                    <select id="perf-employee-id" required class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white">
+                        <option value="">Choose an employee...</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="perf-period" class="block text-xs font-medium text-slate-700">Review Period *</label>
+                    <input id="perf-period" type="text" required minlength="2" maxlength="100" placeholder="Q4 2026" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                        <label for="perf-goals-achieved" class="block text-xs font-medium text-slate-700">Goals Achieved *</label>
+                        <input id="perf-goals-achieved" type="number" required min="0" max="1000" value="4" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                    </div>
+                    <div>
+                        <label for="perf-total-goals" class="block text-xs font-medium text-slate-700">Total Goals *</label>
+                        <input id="perf-total-goals" type="number" required min="0" max="1000" value="5" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                    </div>
+                    <div>
+                        <label for="perf-attendance" class="block text-xs font-medium text-slate-700">Attendance %</label>
+                        <input id="perf-attendance" type="number" step="0.01" min="0" max="100" placeholder="Optional" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                    </div>
+                </div>
+                <div>
+                    <label for="perf-observations" class="block text-xs font-medium text-slate-700">Manager Observations</label>
+                    <textarea id="perf-observations" rows="2" maxlength="3000" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"></textarea>
+                </div>
+                <div>
+                    <label for="perf-peer-feedback" class="block text-xs font-medium text-slate-700">Peer Feedback</label>
+                    <textarea id="perf-peer-feedback" rows="2" maxlength="3000" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"></textarea>
+                </div>
+                <div class="space-y-1.5 pt-1">
+                    <label class="flex items-center gap-2 text-xs text-slate-700">
+                        <input id="perf-promotion-readiness" type="checkbox" class="rounded border-slate-300 text-indigo-600">
+                        <span>Flag advisory promotion readiness (human-verified)</span>
+                    </label>
+                    <label class="flex items-center gap-2 text-xs text-slate-700">
+                        <input id="perf-force-regenerate" type="checkbox" class="rounded border-slate-300 text-indigo-600">
+                        <span>Force fresh AI draft (bypass cache)</span>
+                    </label>
+                </div>
+                <button
+                    id="perf-generate-btn"
+                    type="submit"
+                    class="w-full rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+                >
+                    Generate Review Draft
+                </button>
+            </form>
+        </section>
+
+        <!-- Reviews Directory -->
+        <section class="xl:col-span-2 bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                    <h2 class="text-base font-semibold text-slate-900">Performance Reviews</h2>
+                    <p id="perf-count-label" class="text-xs text-slate-500">Loading reviews...</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <input id="perf-search-period" type="search" maxlength="100" aria-label="Filter reviews by period" placeholder="Filter period..." class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm">
+                    <select id="perf-filter-status" aria-label="Filter reviews by status" class="rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm bg-white">
+                        <option value="">All Statuses</option>
+                        <option value="draft">Draft</option>
+                        <option value="under_review">Under Review</option>
+                        <option value="completed">Completed</option>
+                        <option value="archived">Archived</option>
+                    </select>
+                    <button id="perf-filter-btn" type="button" class="rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-900">
+                        Filter
+                    </button>
+                </div>
+            </div>
+
+            <div class="overflow-x-auto border border-slate-200 rounded-lg">
+                <table class="min-w-full divide-y divide-slate-200 text-sm">
+                    <thead class="bg-slate-50 text-xs font-semibold uppercase tracking-wider text-slate-600">
+                        <tr>
+                            <th class="px-3 py-2.5 text-left">Employee &amp; Period</th>
+                            <th class="px-3 py-2.5 text-left">Goal Ratio / Version</th>
+                            <th class="px-3 py-2.5 text-left">Status / Approval</th>
+                            <th class="px-3 py-2.5 text-right">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="perf-table-body" class="divide-y divide-slate-100 bg-white">
+                        <tr>
+                            <td colspan="4" class="px-4 py-6 text-center text-xs text-slate-500">Loading performance reviews...</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </div>
+
+    <!-- Detail, Revision & Version History Card -->
+    <section class="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-5">
+        <div id="perf-empty-state" class="py-8 text-center space-y-1.5">
+            <p class="text-sm font-medium text-slate-700">No performance review selected</p>
+            <p class="text-xs text-slate-500">Select a review from the table or generate a new draft to inspect KPIs, AI narrative, human approval controls, and revision history.</p>
+        </div>
+
+        <div id="perf-detail-card" class="hidden space-y-5">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-200 pb-4">
+                <div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <h3 id="perf-detail-title" class="text-base font-semibold text-slate-900">Performance Review</h3>
+                        <span id="perf-detail-version" class="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-indigo-100 text-indigo-800">v1</span>
+                        <span id="perf-detail-approval" class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800">pending</span>
+                        <span id="perf-detail-mode" class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-slate-100 text-slate-700">AI</span>
+                    </div>
+                    <p class="text-xs text-amber-700 mt-1">Advisory output — Human review required</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <button id="perf-approve-btn" type="button" class="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700">
+                        Approve &amp; Sign Off
+                    </button>
+                    <button id="perf-reject-btn" type="button" class="rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100">
+                        Reject
+                    </button>
+                    <button id="perf-revise-btn" type="button" class="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700">
+                        Create Revision
+                    </button>
+                    <button id="perf-delete-btn" type="button" class="rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-100">
+                        Delete
+                    </button>
+                </div>
+            </div>
+
+            <!-- Two-step inline delete confirmation -->
+            <div id="perf-delete-confirm-box" role="alertdialog" aria-labelledby="perf-delete-confirm-msg" class="hidden rounded-lg border border-rose-300 bg-rose-50 p-3 flex items-center justify-between gap-3">
+                <p id="perf-delete-confirm-msg" class="text-xs font-medium text-rose-900">Confirm soft-deleting this performance review?</p>
+                <div class="flex items-center gap-2">
+                    <button id="perf-delete-confirm-yes" type="button" class="rounded bg-rose-600 px-3 py-1 text-xs font-semibold text-white hover:bg-rose-700">Confirm Delete</button>
+                    <button id="perf-delete-confirm-no" type="button" class="rounded border border-slate-300 bg-white px-3 py-1 text-xs font-medium text-slate-700">Cancel</button>
+                </div>
+            </div>
+
+            <!-- KPI Metrics Strip -->
+            <div class="grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
+                <div class="rounded-lg border border-slate-200 p-3">
+                    <p class="text-slate-500">Goal Completion Ratio (Advisory)</p>
+                    <p id="perf-kpi-ratio" class="text-sm font-semibold text-slate-900 mt-0.5">0.00%</p>
+                </div>
+                <div class="rounded-lg border border-slate-200 p-3">
+                    <p class="text-slate-500">Attendance Tier</p>
+                    <p id="perf-kpi-attendance" class="text-sm font-semibold text-slate-900 mt-0.5">Not Recorded</p>
+                </div>
+                <div class="rounded-lg border border-slate-200 p-3 sm:col-span-2">
+                    <p class="text-slate-500">Quantitative Rating Suggestion (Advisory)</p>
+                    <p id="perf-kpi-rating" class="text-sm font-semibold text-slate-900 mt-0.5">-</p>
+                </div>
+            </div>
+
+            <!-- Narrative & Lists -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+                <div class="rounded-lg border border-slate-200 p-4 space-y-2 md:col-span-2">
+                    <h4 class="font-semibold text-slate-900">AI Review Summary Draft</h4>
+                    <p id="perf-detail-summary" class="text-slate-700 whitespace-pre-wrap"></p>
+                    <p id="perf-detail-bias" class="text-[11px] text-slate-500 italic"></p>
+                </div>
+                <div class="rounded-lg border border-slate-200 p-4 space-y-2">
+                    <h4 class="font-semibold text-slate-900">Key Achievements</h4>
+                    <ul id="perf-achievements-list" class="list-disc list-inside space-y-1 text-slate-700"></ul>
+                </div>
+                <div class="rounded-lg border border-slate-200 p-4 space-y-2">
+                    <h4 class="font-semibold text-slate-900">Development Areas &amp; SMART Goals</h4>
+                    <ul id="perf-dev-list" class="list-disc list-inside space-y-1 text-slate-700"></ul>
+                </div>
+            </div>
+
+            <!-- Version History Chain -->
+            <div class="border-t border-slate-200 pt-4 space-y-2">
+                <h4 class="text-sm font-semibold text-slate-900">Linear Version History (previous_version_id)</h4>
+                <ul id="perf-versions-list" class="divide-y divide-slate-100 border border-slate-200 rounded-lg text-xs"></ul>
+            </div>
+        </div>
+    </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/performance.js" defer></script>
+{% endblock %}

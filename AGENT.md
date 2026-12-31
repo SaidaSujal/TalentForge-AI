@@ -15,7 +15,7 @@
 | **Product Type** | AI-Powered HR Intelligence Platform |
 | **Architecture** | Multi-Tenant SaaS (modular monolith) |
 | **Version** | 1.0 |
-| **Deployment Target** | Render (backend) + Neon (PostgreSQL) |
+| **Deployment Target** | Render (Web Service) + Neon (PostgreSQL + pgvector) — owner-selected target, Phase 9 Pending *(Vercel previously considered, revoked)* |
 | **Frontend Style** | Internal HR SaaS dashboard — not a marketing site |
 | **Authentication** | Authentication and RBAC are deferred until after all 8 core modules work. For V1, use demo-user/current-company architecture only. All services and repositories must accept company_id so JWT/RBAC can be added later without refactor. |
 
@@ -25,7 +25,7 @@
 
 Build a functionality-first, portfolio-ready, interview-ready, deployable HR intelligence platform that:
 
-- Combines local analytics, PostgreSQL storage, pgvector RAG, provider-neutral AI inference (OpenAI-compatible / NVIDIA NIM optional), document parsing, export tools, and workflow-focused UI into one dashboard.
+- Combines local analytics, PostgreSQL storage, pgvector RAG, NVIDIA NIM active inference (behind a provider-neutral adapter interface), document parsing, export tools, and workflow-focused UI into one dashboard.
 - Uses AI **only** where reasoning, summarization, recommendations, natural language generation, or question generation is required.
 - Uses local/backend logic (SQL, Pandas, Scikit-learn, rule-based computation, input validation, ranking, charts, exports, business rules) for everything else.
 - Reduces unnecessary external AI API calls through caching, single-flight concurrency deduplication, preprocessing, retrieval, routing, and local computation.
@@ -68,9 +68,9 @@ Do **not** build any of the following:
 | **Charts** | Chart.js or Plotly.js |
 | **Database** | PostgreSQL on Neon |
 | **Vector database** | pgvector (PostgreSQL extension) |
-| **AI provider** | Provider-Neutral Adapter (OpenAI-compatible, Groq, Together, Ollama; NVIDIA NIM optional) |
+| **AI provider** | NVIDIA NIM (exclusive active inference provider; provider-neutral adapter architecture preserved) |
 | **AI framework** | Native Provider-Neutral AI Engine / HTTPX Client |
-| **Embeddings** | 2048-dim pgvector compatible (`nvidia/nemotron-3-embed-1b` or compatible) |
+| **Embeddings** | 2048-dim pgvector compatible (`nvidia/nemotron-3.5-embed-1b` or compatible) |
 | **ML / Analytics** | Pandas, NumPy, Scikit-learn |
 | **PDF parsing** | PyPDF2 |
 | **DOCX parsing** | python-docx |
@@ -82,7 +82,7 @@ Do **not** build any of the following:
 | **Formatting** | Black |
 | **Linting** | Ruff |
 | **Import sorting** | isort |
-| **Deployment** | Render (web service) + Neon (database) |
+| **Deployment** | Render (Web Service) + Neon (PostgreSQL + pgvector) — Phase 9 Pending |
 
 ### Banned Technologies
 
@@ -118,7 +118,7 @@ Do **not** build any of the following:
 
 ```
 Routes → Services → Repositories → Database
-                  → AI Layer (AIEngine → ModelRouter → Provider Adapter) → Provider (OpenAI/Groq/NVIDIA/Mock)
+                  → AI Layer (AIEngine → ModelRouter → Provider Adapter) → NVIDIA NIM (or Mock in tests)
                   → ML Layer → Scikit-learn / Pandas
 ```
 
@@ -198,7 +198,7 @@ TalentForge-AI/
 ├── .env.example
 ├── .gitignore
 ├── requirements.txt
-├── render.yaml
+├── render.yaml                 # Render Web Service Blueprint (Phase 9 Pending validation; untouched during doc sync)
 ├── AGENT.md
 ├── PROJECT.md
 └── README.md
@@ -320,7 +320,7 @@ The UI must look and feel like an **internal HR SaaS dashboard**. It must includ
 
 ```
 Upload file → Validate file → Extract text → Clean text → Split into chunks →
-Create embeddings (snowflake/snowflake-arctic-embed-l) → Store in pgvector
+Create embeddings (nvidia/nemotron-3.5-embed-1b, 2048-dim) → Store in pgvector
 ```
 
 ### Chunking Rules
@@ -333,7 +333,7 @@ Create embeddings (snowflake/snowflake-arctic-embed-l) → Store in pgvector
 
 ### Embedding Rules
 
-1. Use `nvidia/nemotron-3-embed-1b` (2048-dim pgvector compatible) for all policy embeddings.
+1. Use strictly `nvidia/*` 2048-dim compatible embeddings (`nvidia/nemotron-3.5-embed-1b`, Alembic `0008 (head)`) for all policy embeddings. `OpenAICompatibleAdapter.generate_embeddings`, `AIEngine.generate_embeddings`, `PolicyRAGService.ingest_document`, `PolicyRetrievalEngine._resolve_query_vector`, and `PolicyReembeddingService` forward `input_type="passage"` (ingestion/re-embedding) or `"query"` (retrieval) alongside explicit `dimensions=2048` and enforce `math.isfinite` float checks. (Status as of `2026-12-27`/`2026-12-28`: **`nvidia/nemotron-3.5-embed-1b` is NOT marked officially retired/deprecated** — it is **`BLOCKED` for hosted inference** because zero free hosted NVIDIA embedding endpoints are currently available and no approved free remote NVIDIA GPU host exists; Nemotron 3.5 Embed 1B/8B are downloadable, while hosted endpoints return NVCF `400 DEGRADED` -> fail-closed `503` with `0` retries. Policy RAG upload and chat fail closed while embedding is unavailable; self-hosted NIM container deployment is `NOT FEASIBLE` on Apple M2 macOS.)
 2. Embed documents **only** when uploaded or updated. Do not re-embed unchanged documents.
 3. Store embeddings in a pgvector `vector` column.
 4. Store source metadata alongside every vector.
@@ -387,38 +387,26 @@ Respond in JSON: {"answer": "...", "confidence": 0.0-1.0, "citations": [...], "n
 
 ## 10. AI Model Routing Rules
 
-### Model Registry
+### Model Registry (Strictly `nvidia/*` — No Third-Party Fallbacks)
 
-| Alias | Model ID | Use Cases |
-|---|---|---|
-| **Small** | `meta/llama-3.2-11b-vision-instruct` | Simple chat, JD drafts, email text, interview questions, short summaries, welcome messages |
-| **Large** | `openai/gpt-oss-20b` | Resume scoring, policy reasoning, performance review generation, learning plan generation |
-| **Advanced** | `nvidia/nemotron-3-super-120b-a12b` | Admin insights, complex workforce analysis, multi-document reasoning |
-| **Embedding** | `nvidia/nemotron-3-embed-1b` (2048-dim) | Policy chunk embeddings, user question embeddings |
+| Alias | Model ID | Use Cases | Live Status (`2026-12-27`) |
+|---|---|---|---|
+| **Small** | `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning` | Simple chat, JD drafts, email text, onboarding plans, interview kits, short summaries (`OpenAICompatibleAdapter` sets `chat_template_kwargs={"enable_thinking": False}` by default; replaced `poolside/laguna-xs-2.1` for strict `nvidia/*` compliance after `nvidia/nemotron-3.5-bolt-e4b` `ReadTimeout > 45s`) | `LIVE PASS` |
+| **Large** | `nvidia/nemotron-3.5-lightning-30b-a3b` | Resume scoring, policy reasoning, performance review generation, retention strategy, learning plan generation (`AI_MAX_TOKENS_LARGE=4096`) | `LIVE PASS` |
+| **Advanced** | `nvidia/nemotron-3.5-super-vl-120b-a12b` | Admin insights, complex workforce analysis, multi-document reasoning | `LIVE PASS` |
+| **Embedding** | `nvidia/nemotron-3.5-embed-1b` (2048-dim) | Policy chunk embeddings (`input_type="passage"`), user question embeddings (`input_type="query"`), explicit `dimensions=2048` forwarding | `BLOCKED` for hosted inference (not officially deprecated; NVCF `400 DEGRADED` -> fail-closed `503`, `0` free hosted endpoints / no approved free GPU host as of `2026-12-28`; self-hosted NIM `NOT FEASIBLE` on Apple M2 macOS) |
+
+> **Provider Lifecycle Note:** Upstream hosted endpoints may be retired (`HTTP 410 Gone`) over time (e.g., `meta/llama-3.2-11b-vision-instruct`, `openai/gpt-oss-20b`, `nvidia/nemotron-3-super-120b-a12b`, and legacy `nvidia/nemotron-3-embed-1b` were retired in Oct–Nov 2026). Current `nvidia/nemotron-3.5-embed-1b` is **NOT** officially retired/deprecated; it is `BLOCKED` for hosted inference because free hosted endpoints are unavailable. Never hardcode model IDs in feature services; always resolve centrally via `app/core/config.py` and `ModelRouter`. HTTP `400` (`AIInvalidRequestError`), `402` (`AIQuotaExhaustedError`), `404` (`AIModelUnavailableError` / `AIEntitlementError`), and `410` (`AIModelUnavailableError`) fail fast with `0` retries.
 
 ### Routing Logic
 
-The model router must **automatically** select the correct model based on task type. No manual model selection in service code — always go through the router.
+The model router (`app/services/ai/model_router.py`) must **automatically** select the correct model based on task type (`TASK -> CAPABILITY -> ELIGIBLE MODEL`). No manual model selection in service code — always go through the router.
 
 ```python
-# Pseudocode — model_router.py
-def get_model(task_type: str) -> str:
-    ROUTING_TABLE = {
-        "jd_draft": "small",
-        "email_text": "small",
-        "interview_questions": "small",
-        "welcome_message": "small",
-        "simple_summary": "small",
-        "resume_scoring": "large",
-        "policy_reasoning": "large",
-        "performance_review": "large",
-        "learning_plan": "large",
-        "retention_strategy": "large",
-        "admin_insight": "advanced",
-        "workforce_analysis": "advanced",
-        "embedding": "embedding",
-    }
-    return ROUTING_TABLE.get(task_type, "small")  # Default to small
+# Canonical pattern — app/services/ai/model_router.py
+# TASK_REGISTRY maps canonical task aliases (e.g., jd_generation, policy_reasoning,
+# resume_scoring, workforce_analysis, embedding_2048) to ModelAlias & TaskCapability.
+# Unknown task_type fails closed with AIConfigError rather than silently falling back.
 ```
 
 ### AI Call Rules
@@ -436,8 +424,8 @@ The project must be model-provider-flexible to prevent vendor lock-in and enable
 1. **Centralized Configuration:** All AI model IDs, API keys, base URLs, timeout values, connection settings, and token limits must be managed by the centralized `Settings` class (`app/core/config.py`) via environment variables (`AI_PROVIDER`, `AI_BASE_URL`, `AI_API_KEY`, etc.).
 2. **AI Client Adapter:** All model invocations must go through an abstract/generic AI client adapter (`BaseAIClient`). No service, route, prompt file, or feature module may instantiate provider-specific SDK clients directly or hardcode API calls.
 3. **Model Router:** All service/feature logic must resolve model aliases through the `model_router` (`app/services/ai/model_router.py`), selecting `TASK -> CAPABILITY -> ELIGIBLE MODEL` rather than hardcoding vendor model IDs.
-4. **Configuration-Driven Updates:** If model names, API keys, or compatible hosted endpoints change, modifications must be made only in the `.env` file or deployment environment variables, requiring no codebase rewrites of feature modules or services.
-5. **Strict Embedding Contract:** The pgvector schema enforces exact dimensions (`AI_EMBEDDING_DIMENSIONS`, defaulting to 2048 via Alembic migration 0008). Any replacement embedding model must provide matching dimensional embeddings and require full re-embedding; incompatible models fail closed before persistence.
+4. **Configuration-Driven Updates:** NVIDIA NIM is the exclusive active inference provider (no switching to Groq, Together, Ollama, or other providers without explicit owner approval). Compatible NVIDIA model replacements are handled centrally in `.env` / `app/core/config.py` with zero feature-module rewrites—provided API protocol and capabilities (including embedding dimensions) remain compatible.
+5. **Strict Embedding Contract:** The pgvector schema enforces exact dimensions (`AI_EMBEDDING_DIMENSIONS`, defaulting to 2048 via Alembic migration `0008 (head)`). Any incompatible embedding dimension requires an explicitly approved migration and re-embedding plan; incompatible models fail closed before persistence.
 
 ---
 
@@ -505,11 +493,12 @@ DATABASE_URL=postgresql+psycopg://USER:PASSWORD@HOST/DB?sslmode=require
 AI_PROVIDER=mock
 AI_API_KEY=your-api-key-here
 AI_BASE_URL=https://integrate.api.nvidia.com/v1
-AI_SMALL_MODEL=meta/llama-3.2-11b-vision-instruct
-AI_LARGE_MODEL=openai/gpt-oss-20b
-AI_ADVANCED_MODEL=nvidia/nemotron-3-super-120b-a12b
+AI_SMALL_MODEL=nvidia/nemotron-3-nano-omni-30b-a3b-reasoning
+AI_LARGE_MODEL=nvidia/nemotron-3.5-lightning-30b-a3b
+AI_ADVANCED_MODEL=nvidia/nemotron-3.5-super-vl-120b-a12b
 AI_EMBEDDING_DIMENSIONS=2048
-AI_EMBEDDING_MODEL=nvidia/nemotron-3-embed-1b
+AI_EMBEDDING_MODEL=nvidia/nemotron-3.5-embed-1b
+AI_MAX_TOKENS_LARGE=4096
 ALLOWED_ORIGINS=http://localhost:8000
 MAX_UPLOAD_SIZE_MB=10
 CACHE_TTL_HOURS=24
@@ -560,7 +549,7 @@ Return HTTP 429 with `Retry-After` header when limit is exceeded.
 
 ### 12.6 HTTPS
 
-- Production must use HTTPS (Render provides this).
+- Production must use HTTPS (Render provides TLS/HTTPS by default).
 - Cookies must use `HttpOnly`, `Secure`, `SameSite=Strict`.
 - Redirect HTTP to HTTPS in production.
 
@@ -692,7 +681,7 @@ Return HTTP 429 with `Retry-After` header when limit is exceeded.
 
 - Use Python `logging` module with structured JSON formatting.
 - Configure log levels via `LOG_LEVEL` environment variable.
-- In production, write logs to stdout (Render captures stdout).
+- In production, write logs to stdout (Render captures stdout/stderr).
 - Use a centralized `logging_config.py` in `app/core/`.
 
 ---
@@ -714,80 +703,64 @@ Return HTTP 429 with `Retry-After` header when limit is exceeded.
 | **Dashboard tests** | Aggregation queries return correct KPIs |
 | **Migration tests** | Alembic migrations apply and rollback cleanly |
 | **Health endpoint test** | `GET /api/v1/health` returns `{"status": "healthy"}` |
-| **Render startup test** | `uvicorn app.main:app` starts without error |
+| **Production ASGI startup check** | `uvicorn app.main:app --host 0.0.0.0 --port $PORT` starts without error (Phase 9 validates live Render + Neon deployment) |
 
 ### Test Rules
 
 - Use `pytest` as the test framework.
 - All tests must pass before deployment: `pytest`
-- Mock NVIDIA API calls in tests — never make real API calls in CI.
-- Use a test database or SQLite for unit tests (production uses PostgreSQL).
+- Mock NVIDIA NIM API calls in offline tests — never make real API calls in local unit tests or CI.
+- Use a local PostgreSQL test database for database/migration tests (never substitute SQLite for PostgreSQL-dependent validation).
 - Tests must not depend on external services being available.
 - Write tests for both happy paths and error paths.
 
 ---
 
-## 18. Deployment Rules (Render + Neon)
+## 18. Deployment Rules (Render + Neon — Target, Phase 9 Pending)
 
-### Render Configuration
+> **Status (`2026-12-31`):** Owner-selected deployment target is **Render (Web Service) + Neon (PostgreSQL + pgvector)**. Vercel + Neon was previously considered and documented, then **revoked** in favor of Render for the FastAPI backend. **NOT yet deployed or production-verified.** All deployment execution and configuration updates (`render.yaml` remains untouched during this doc sync) belong to **Phase 9**.
 
-| Setting | Value |
+### Official Render & Neon References
+- Render Docs: https://render.com/docs
+- Render Web Services: https://render.com/docs/web-services
+- Deploy FastAPI on Render: https://render.com/docs/deploy-fastapi
+- Render Databases: https://render.com/docs/databases
+- Neon Docs: https://neon.tech/docs
+
+### Repository-Grounded Render Configuration (`render.yaml`)
+| Setting | Current Repository Value |
 |---|---|
-| **Build command** | `pip install -r requirements.txt` |
-| **Start command** | `uvicorn app.main:app --host 0.0.0.0 --port $PORT` |
-| **Health check path** | `/api/v1/health` |
-| **Environment** | All secrets set via Render dashboard environment variables |
+| **Service type / runtime** | `web` / `python` (`name: talentforge-ai`) |
+| **Build command** | `pip install -r requirements.txt && alembic upgrade head` *(Phase 9: evaluate separating migrations to a direct non-pooled Neon URL)* |
+| **Start command** | `uvicorn app.main:app --host 0.0.0.0 --port $PORT` (`gunicorn` is not currently in `requirements.txt`) |
+| **Health check path** | `/api/v1/health` (returns `200` when DB reachable, `503` when DB unavailable; rate-limited via `public_limit`) |
+| **Environment** | All secrets set via Render dashboard environment variables (`sync: false` in `render.yaml`) |
 
-### Neon Configuration
+### Neon Configuration & Pooling (`app/db/session.py`)
+1. Managed Neon PostgreSQL (`DATABASE_URL` with `postgresql+psycopg://...` and `?sslmode=require`; `session.py` adds `sslmode=require` by default if omitted).
+2. Existing SQLAlchemy async engine uses `pool_size=5`, `max_overflow=10`, `pool_pre_ping=True`, `pool_recycle=1800`, `echo=False`.
+3. Use pooled Neon URL (`-pooler`, PgBouncer transaction mode) for app traffic where appropriate, and direct non-pooled URL for Alembic migrations (`0008 (head)`).
+4. Enable `pgvector` through Alembic migration (`CREATE EXTENSION IF NOT EXISTS vector;`).
 
-1. Create a Neon PostgreSQL database.
-2. Copy the `DATABASE_URL` connection string (must include `?sslmode=require`).
-3. Set `DATABASE_URL` in Render environment variables.
-4. Run Alembic migrations before first production use.
-5. Enable pgvector: `CREATE EXTENSION IF NOT EXISTS vector;` (via migration).
+### Operational Considerations for Phase 9
+- Avoid long-running startup tasks (e.g., embedding/indexing at boot); Render free tier may spin down idle services.
+- Do not rely on ephemeral local disk (`uploads/`, `exports/`) for permanent storage.
+- Externalize background jobs/long-running work and review rate-limiter/single-flight state if scaling beyond one worker.
+- Keep `AI_MAX_RETRIES=0`, timeout bounds, and fail-closed `503` handling for external NVIDIA API outages (hosted embedding currently `BLOCKED`).
 
-### Free Tier Considerations
-
-- Render free tier spins down idle services — first request after idle will be slow.
-- Avoid long-running startup tasks (e.g., embedding/indexing at boot).
-- Run embedding and indexing as request-triggered or background-safe tasks.
-- Use database connection pooling carefully to stay within Neon free tier limits.
-
-### Deployment Checklist
-
-- [ ] Environment variables configured in Render dashboard
+### Pre-Deployment Checklist (Phase 9)
+- [ ] Environment variables configured in Render dashboard (`DATABASE_URL`, `SECRET_KEY`, `AI_*`/`NVIDIA_*`, `ALLOWED_ORIGINS`)
 - [ ] Debug mode disabled (`APP_ENV=production`)
 - [ ] HTTPS enabled (Render default)
 - [ ] CORS allowlist configured for production domain
-- [ ] Rate limiting enabled
+- [ ] Rate limiting enabled (note `/api/v1/health` currently uses `public_limit`)
 - [ ] Security headers enabled
-- [ ] Logging enabled (stdout)
-- [ ] Database migrations applied
-- [ ] pgvector extension enabled
-- [ ] Demo seed data loaded
+- [ ] Logging enabled (stdout/stderr, PII/secret redaction)
+- [ ] Neon database migrations applied (`0008 (head)`) via direct URL
+- [ ] `pgvector` extension enabled (`vector(2048)` + `halfvec(2048)` HNSW)
+- [ ] Demo seed data loaded (staging/demo only as appropriate)
 - [ ] Health endpoint `/api/v1/health` returns `{"status": "healthy"}`
-- [ ] No secrets committed to repository
-- [ ] `.env` is in `.gitignore`
-
-### `render.yaml` Template
-
-```yaml
-services:
-  - type: web
-    name: talentforge-ai
-    runtime: python
-    buildCommand: pip install -r requirements.txt
-    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
-    envVars:
-      - key: DATABASE_URL
-        sync: false
-      - key: NVIDIA_API_KEY
-        sync: false
-      - key: SECRET_KEY
-        sync: false
-      - key: APP_ENV
-        value: production
-```
+- [ ] No secrets committed to repository; `.env` in `.gitignore`
 
 ---
 
@@ -805,6 +778,10 @@ Authentication is deferred to post-V1, but the codebase must be **pre-wired** so
 6. Include a `company_id` foreign key in the `users` table.
 7. Database models for users must include: `id`, `email`, `password_hash`, `role`, `company_id`, `is_active`, `created_at`, `updated_at`.
 8. The demo user for V1 should have `role=admin` and the default `company_id`.
+
+### Future Owner-Only Module Availability Controls Requirement (Post-Phase 10 Auth)
+
+An owner-only control page with eight independent module availability switches is an approved **future product requirement** (NOT yet implemented or designed). Implementation MUST wait until **Phase 10 — Authentication & RBAC** establishes reliable server-side owner identity and authorization. Hiding UI navigation alone is NOT security; disabled modules must also be enforced server-side (routes, APIs, background jobs), keep all code/data/migrations intact, persist auditable settings consistently via a single Save action, and remain completely decoupled from AI provider/model routing and lifecycle. See `PRD.md` and `docs/14_ROADMAP.md` for full requirements.
 
 ### When Auth Is Added Later
 
@@ -860,15 +837,12 @@ Authentication is deferred to post-V1, but the codebase must be **pre-wired** so
 
 1. **Never** commit `.env` — it must be in `.gitignore`.
 2. **Never** push secrets, API keys, or credentials to the repository.
-3. Keep commits focused on one task or feature.
-4. Write clear, descriptive commit messages.
+3. **Agent Inspection-Only Rule:** Antigravity may run `git status`, `git diff`, and `git diff --stat` only. All `git add`, `git commit`, `git push`, `git tag`, `git reset`, `git checkout`, `git stash`, `git amend`, and release operations remain strictly under manual owner control.
+4. For owner-managed commits: keep commits focused on one task or feature, write clear descriptive messages, and verify no secrets or large binaries appear in the diff.
 5. Do not rename or delete files unless explicitly requested.
 6. Do not refactor unrelated code when implementing a feature.
-7. Before every commit, verify:
-   - No secrets in the diff
-   - `.gitignore` includes `.env`, `__pycache__/`, `.venv/`, `uploads/*`, `exports/*`
-   - No large binary files committed
-8. Branch naming (when applicable): `feature/module-name`, `fix/issue-description`, `chore/task-name`
+7. `.gitignore` must include `.env`, `__pycache__/`, `.venv/`, `uploads/*`, `exports/*`.
+8. Owner branch naming convention (when applicable): `feature/module-name`, `fix/issue-description`, `chore/task-name`
 
 ### Required `.gitignore` Entries
 
@@ -995,7 +969,7 @@ This is an absolute blocklist. Violating any of these rules is a critical failur
 - [ ] Document category selection
 - [ ] Text extraction and cleaning
 - [ ] Chunking (500–800 chars, 80–120 overlap)
-- [ ] Embedding generation via `nvidia/nv-embed-v1`
+- [ ] Embedding generation via `nvidia/nemotron-3.5-embed-1b` (2048-dim, `input_type="passage"`/`"query"`, `dimensions=2048`; currently externally `BLOCKED` on hosted NVCF -> fail-closed `503`)
 - [ ] Store chunks + embeddings in pgvector with metadata
 - [ ] Chat UI with question input
 - [ ] Question validation + prompt injection scanning
@@ -1163,23 +1137,23 @@ The workflow operates on the **Four-Artifact Model** and **Two-Prompt Human Life
 4. **Transient Downloadable Final Walkthrough (`walkthrough.md`)**: Complete evidence-based final walkthrough generated as a conversation artifact.
 
 ### 26.1 Planning Phase Workflow (`/talentforge-phase-plan` — Prompt 1)
-1. **Read Governance & Documents:** Dynamically read `AGENT.md`, `PRD.md`, `PROJECT.md`, `README.md`, all files in `docs/`, `docs/14_ROADMAP.md`, current phase `README.md`, and all previous phase reports.
+1. **Read Governance & Documents:** Dynamically read `AGENT.md`, `PRD.md`, `PROJECT.md`, `README.md`, all files in `docs/`, `docs/14_ROADMAP.md`, `PHASE_<P>_IMPLEMENTATION_PLAN.md` (and phase `README.md`), and all previous phase reports.
 2. **Generate Transient Plan Artifact:** Create the complete 74-point / 18-section blueprint as a transient downloadable conversation artifact (`implementation_plan.md`). Zero workspace files created. Master plan remains untouched during planning.
 3. **Approval Gate:** Output a concise chat status and wait for explicit project-owner review and approval before starting implementation.
 
 ### 26.2 Autonomous Subphase Implementation Workflow (`/talentforge-subphase` — Prompt 2)
-When a subphase is approved, execute the single autonomous execution loop end-to-end without requiring intermediate user prompts:
-1. **Implement Approved Scope Only:** Write clean code strictly for the active subphase.
-2. **8-View Senior Engineering Audit:** Automatically execute the mandatory 8-view Senior Audit (Architecture, Code, Security, Performance, SOLID, Maintainability, Multi-Tenant Isolation, Provider Independence). Fix any issues found.
-3. **Unit Tests & Failure Recovery:** Create unit tests, run targeted tests, fix failures, and rerun.
-4. **Dynamic All-Previous-Phase Regression:** Execute targeted tests $\rightarrow$ active phase cumulative tests $\rightarrow$ regression suite for **ALL PREVIOUSLY COMPLETED PHASES** (dynamically resolved from `docs/14_ROADMAP.md` and phase reports) $\rightarrow$ full project regression suite (`pytest -v`).
-5. **4 Static Quality Gates:** Pass Ruff (`0 warnings/errors`), Black (`0 formatting diffs`), isort (`0 import ordering diffs`), and compileall (`0 compilation errors`).
-6. **Database & Git Verification:** Verify Alembic head revision is unchanged and inspect `git status` / `git diff`.
-7. **Automatic Documentation Synchronization:** Review and update all affected governance, architecture, API, database, and roadmap documentation across `docs/`.
+When a subphase is approved, execute the single bounded autonomous execution loop end-to-end under the **8-Role Bounded Team** and **Single-Writer Invariant** without requiring intermediate user prompts (integrating `/gravitas`, `/teamwork`, `/swarm`, `/boost`, `/plan`, conditional `/browser`, `/generative_ui`, and `/learn` automatically when relevant):
+1. **Bounded 8-Role Coordination:** Lead Coordinator assigns scopes, collects structured findings/evidence, enforces Single-Writer serialization, and coordinates Repository Investigator, Backend/Frontend Engineers, Test Engineer, Security Reviewer, conditional Browser/UI Tester, and Independent Senior Verifier.
+2. **Implement Approved Scope Only:** Write clean code strictly for the active subphase with NVIDIA NIM exclusive routing (`AIEngine` $\rightarrow$ `ModelRouter`) and Alembic `0008` / `Vector(2048)` invariants preserved.
+3. **8-View Senior Engineering Audit & Adversarial Verification:** Automatically execute all 8 Senior Audit views and obtain Independent Senior Verifier `VERDICT: PASS` / `VERDICT: FAIL`.
+4. **Deep Testing & Dynamic Regression Hierarchy:** Execute baseline checks, unit/PostgreSQL/ORM/Alembic checks, FastAPI `TestClient`/`AsyncClient` + rate limits, multi-tenant + cross-tenant negative tests, mocked AI/RAG tests, prompt-injection checks, conditional local `/browser` checks (synthetic data only), and dynamically discovered completed-phase regressions $\rightarrow$ full project regression (`pytest -v`).
+5. **4 Static Quality Gates:** Pass Ruff (`0 errors`), Black (`0 diffs`), isort (`0 diffs`), and compileall (`0 errors`).
+6. **Database & Git Verification:** Verify Alembic head (`0008 (head)`) and inspect `git status` / `git diff` (zero Git mutations).
+7. **Automatic Documentation Synchronization:** Review and update affected governance, architecture, API, database, and roadmap documentation across `docs/`.
 8. **Permanent Subphase Report & Quality Gate:** Save the 29-section canonical completion report to `docs/phase_reports/phase_<P>_<NAME>/phase_<P>_<S>_<official_subphase_name>.md` and pass the mandatory Report Quality Gate (zero placeholders, 100% template compliance).
 9. **Concise Master Plan Update:** Synchronize the active subphase section in `PHASE_<P>_IMPLEMENTATION_PLAN.md` within the $\le 100$ new non-blank lines limit.
-10. **Transient Downloadable Final Walkthrough:** Generate the complete 45-point final walkthrough artifact (`walkthrough.md`) in conversation UI.
-11. **Failure Loop Re-Opening Rule:** Failure of ANY gate, test, check, or audit view immediately reopens the loop to fix the issue and rerun verification.
+10. **Transient Downloadable Final Walkthrough:** Generate the complete 45-point final walkthrough artifact (`walkthrough.md`) in the conversation UI for owner-controlled manual export (`⋮` $\rightarrow$ Export Artifact; never saved in repo or auto-copied).
+11. **Bounded Loop Re-Opening Rule:** Failure of ANY gate, test, check, or audit view reopens `FAIL -> ROOT CAUSE -> MINIMAL FIX -> RETEST -> REQUIRED REGRESSION`, capped at **3 distinct cycles** per failing gate with **0 byte-identical retries**; stop and report genuine external blockers.
 
 ---
 
@@ -1208,7 +1182,7 @@ When implementing TalentForge AI, follow this sequence:
 19. Interview Kit Generator module
 20. Export Center
 21. Test suite
-22. Render deployment files (`render.yaml`) + deployment validation
+22. Phase 9 Render + Neon deployment validation (`render.yaml` already present; untouched during doc sync)
 
 ---
 
@@ -1217,12 +1191,11 @@ When implementing TalentForge AI, follow this sequence:
 If any user request conflicts with the rules in this document:
 
 1. **Ask for confirmation** before changing architecture, technology, or security decisions.
-2. This file takes precedence over conversational instructions unless the project owner explicitly overrides a specific rule.
-3. If a rule in this file conflicts with a file in `/docs`, this file takes precedence (AGENT.md is the consolidated, authoritative source).
-4. After any approved override, update this file to reflect the new decision.
+2. Authoritative precedence order follows [docs/ENGINEERING_EXECUTION_STANDARD.md](file:///Users/sujal/TalentForge%20AI/docs/ENGINEERING_EXECUTION_STANDARD.md): `CURRENT REPOSITORY SOURCE` > `CURRENT ENGINEERING EXECUTION STANDARD` > `CURRENT GOVERNANCE RULES/SKILLS` > `CURRENT PROJECT DOCUMENTATION` > `HISTORICAL SUMMARIES`.
+3. After any owner-approved override, update the affected governance documents to reflect the decision.
 
 ---
 
-*Last updated: 2026-07-03*
+*Last updated: 2026-12-31 (Documentation-only sync: Phase 5 8/8 complete, NVIDIA embedding status clarified, Render + Neon confirmed as final target [Vercel revoked], Phase 10 owner-only module control requirement & recommended roadmap recorded)*
 *Version: 1.0*
 *Status: Active — binding on all AI agents*

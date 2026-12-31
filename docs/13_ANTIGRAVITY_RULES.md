@@ -18,8 +18,9 @@ Antigravity must follow these rules throughout the project. Never change archite
 - Validation: Pydantic v2.
 - Database: PostgreSQL (Neon).
 - Vector Store: pgvector.
+- Deployment Target: Render (Web Service) + Neon PostgreSQL (`pgvector`) — Phase 9 Pending *(Vercel previously considered and revoked)*.
 - AI Framework: Custom Provider-Neutral AI Engine (AIEngine, ModelRouter, HTTPX OpenAI-compatible adapter).
-- AI Provider: Provider-neutral (NVIDIA NIM, OpenAI, Groq, Together, Ollama, or Mock via config/adapter/router).
+- AI Provider: NVIDIA NIM (exclusive active inference provider; provider-neutral adapter architecture preserved behind AIEngine/ModelRouter, Mock in offline tests).
 
 Do not replace any technology without approval.
 
@@ -30,7 +31,7 @@ Do not replace any technology without approval.
 - Do not create unnecessary folders or duplicate code.
 
 ## AI Rules
-- AI/LLM Provider Flexibility: The codebase must be fully model-provider-flexible. All AI model IDs, API keys, base URLs, timeouts, max tokens, and routing rules must come from environment variables and centralized config only.
+- AI/LLM Provider Flexibility: The codebase must be fully model-provider-flexible while using strictly `nvidia/*` models (zero Poolside/OpenAI/other third-party fallbacks) for all four active roles (`small`, `large`, `advanced`, `embedding`) on NVIDIA NIM. All AI model IDs, API keys, base URLs, timeouts, max tokens, and routing rules must come from environment variables and centralized config only.
 - No direct provider API calls: No service, route, prompt template, or feature module may hardcode model names or instantiate provider SDKs directly. All requests must route through:
   1. Centralized config (`app/core/config.py`)
   2. Generic AI client adapter
@@ -71,38 +72,38 @@ Do not replace any technology without approval.
 - Avoid duplicated logic.
 
 ## Git Rules
-- Do not modify `.env`.
-- Do not commit secrets.
-- Keep commits focused on one task.
+- Do not modify `.env` or commit secrets.
+- Antigravity runs read-only Git inspection (`git status`, `git diff`) only; all commits, pushes, tags, and branch operations are manual owner-controlled.
 - Do not rename files unless requested.
 
 ## Permanent Development Workflow
 This workflow is strictly governed by the single authoritative execution standard in [docs/ENGINEERING_EXECUTION_STANDARD.md](file:///Users/sujal/TalentForge%20AI/docs/ENGINEERING_EXECUTION_STANDARD.md). Every AI agent and developer MUST execute this exact workflow for every future phase and subphase of TalentForge AI.
 
-The workflow operates on the **Four-Artifact Model** and **Two-Prompt Human Lifecycle** (Standard: exactly 2 prompts; Plan Correction: max 3 prompts; no normal Prompt 4):
-1. **Permanent Master Phase Implementation Plan** (`PHASE_<P>_IMPLEMENTATION_PLAN.md`): Concise architectural contract in `docs/phase_reports/phase_<P>_<NAME>/` ($\le 100$ new non-blank lines per subphase). Untouched during planning.
-2. **Transient Downloadable Subphase Plan (`implementation_plan.md`)**: Complete engineering blueprint generated as a conversation artifact. Zero workspace files created.
-3. **Permanent Canonical Subphase Report (`phase_<P>_<S>_<subphase_name>.md`)**: 29-section completion report with full empirical evidence.
-4. **Transient Downloadable Final Walkthrough (`walkthrough.md`)**: Complete evidence-based final walkthrough generated as a conversation artifact.
+The workflow operates on the **Four-Artifact Model** and **Stage A–B–C Lifecycle** (Stage A: Phase Master Plan Bootstrap; Stage B/Prompt 1: Individual Subphase Planning; Stage C/Prompt 2: Autonomous Execution; Plan Correction: max 3 prompts; no normal Prompt 4):
+1. **Permanent Master Phase Implementation Plan** (`PHASE_<P>_IMPLEMENTATION_PLAN.md`): Created ONCE per Phase in Stage A (`docs/phase_reports/phase_<P>_<NAME>/`) before `<P>.1` planning; untouched during Stage B subphase planning; updated in Stage C ($\le 100$ new non-blank lines per subphase).
+2. **Transient Downloadable Subphase Plan (`implementation_plan.md`)**: Complete engineering blueprint generated as a conversation artifact in Stage B. Zero workspace files created.
+3. **Permanent Canonical Subphase Report (`phase_<P>_<S>_<subphase_name>.md`)**: 29-section completion report with full empirical evidence (Stage C).
+4. **Transient Downloadable Final Walkthrough (`walkthrough.md`)**: Complete evidence-based final walkthrough generated as a conversation artifact (Stage C).
 
-### Planning Phase Workflow (`/talentforge-phase-plan` — Prompt 1)
-1. **Read Governance & Documents:** Dynamically read `AGENT.md`, `PRD.md`, `PROJECT.md`, `README.md`, all files in `docs/`, `docs/14_ROADMAP.md`, current phase `README.md`, and all previous phase reports.
-2. **Generate Transient Plan Artifact:** Create the complete 74-point / 18-section blueprint as a transient downloadable conversation artifact (`implementation_plan.md`). Zero workspace files created. Master plan remains untouched during planning.
-3. **Approval Gate:** Output a concise chat status and wait for explicit project-owner review and approval before starting implementation.
+### Stage A & Stage B Planning Workflow (`/talentforge-phase-plan` — Prompt 1)
+1. **Stage A (Phase Bootstrap, if `PHASE_<P>_IMPLEMENTATION_PLAN.md` does not yet exist):** Create the concise permanent Master Phase Plan first and stop for review before planning `<P>.1`.
+2. **Stage B (Individual Subphase Planning):** Dynamically read `AGENT.md`, `PRD.md`, `PROJECT.md`, `README.md`, all files in `docs/`, `docs/14_ROADMAP.md`, `PHASE_<P>_IMPLEMENTATION_PLAN.md` (and phase `README.md`), and all previous phase reports. Generate the complete 74-point / 18-section blueprint as a transient downloadable conversation artifact (`implementation_plan.md`). Zero workspace files created. Existing Master plan remains untouched during Stage B.
+3. **Approval Gate:** Output a concise chat status and wait for explicit project-owner review and approval before starting Stage C implementation.
 
 ### Autonomous Subphase Implementation Workflow (`/talentforge-subphase` — Prompt 2)
-When a subphase is approved, execute the single autonomous execution loop end-to-end without requiring intermediate user prompts:
-1. **Implement Approved Scope Only:** Write clean code strictly for the active subphase.
-2. **8-View Senior Engineering Audit:** Automatically execute the mandatory 8-view Senior Audit (Architecture, Code, Security, Performance, SOLID, Maintainability, Multi-Tenant Isolation, Provider Independence). Fix any issues found.
-3. **Unit Tests & Failure Recovery:** Create unit tests, run targeted tests, fix failures, and rerun.
-4. **Dynamic All-Previous-Phase Regression:** Execute targeted tests $\rightarrow$ active phase cumulative tests $\rightarrow$ regression suite for **ALL PREVIOUSLY COMPLETED PHASES** (dynamically resolved from `docs/14_ROADMAP.md` and phase reports) $\rightarrow$ full project regression suite (`pytest -v`).
-5. **4 Static Quality Gates:** Pass Ruff (`0 warnings/errors`), Black (`0 formatting diffs`), isort (`0 import ordering diffs`), and compileall (`0 compilation errors`).
-6. **Database & Git Verification:** Verify Alembic head revision is unchanged and inspect `git status` / `git diff`.
-7. **Automatic Documentation Synchronization:** Review and update all affected governance, architecture, API, database, and roadmap documentation across `docs/`.
-8. **Permanent Subphase Report & Quality Gate:** Save the 29-section canonical completion report to `docs/phase_reports/phase_<P>_<NAME>/phase_<P>_<S>_<official_subphase_name>.md` and pass the mandatory Report Quality Gate (zero placeholders, 100% template compliance).
-9. **Concise Master Plan Update:** Synchronize the active subphase section in `PHASE_<P>_IMPLEMENTATION_PLAN.md` within the $\le 100$ new non-blank lines limit.
-10. **Transient Downloadable Final Walkthrough:** Generate the complete 45-point final walkthrough artifact (`walkthrough.md`) in conversation UI.
-11. **Failure Loop Re-Opening Rule:** Failure of ANY gate, test, check, or audit view immediately reopens the loop to fix the issue and rerun verification.
+When a subphase is approved, execute the single bounded autonomous execution loop end-to-end under the **8-Role Bounded Team** and **Single-Writer Invariant** (integrating `/gravitas`, `/teamwork`, `/swarm`, `/boost`, `/plan`, conditional `/browser`, `/generative_ui`, and `/learn` automatically when relevant):
+1. **Implement Approved Scope Only:** Write clean code strictly for the active subphase (preserving strict `nvidia/*`-only NVIDIA NIM exclusive routing across all 4 roles and Alembic `0008` / `Vector(2048)` invariants).
+2. **Truthful Verification Reporting:** Explicitly distinguish `LIVE PASS`, `BLOCKED`, and `NOT VERIFIED`; never disguise an externally blocked model as fixed, and never claim offline `pytest` or static gates ran in a live-only verification campaign unless actually executed.
+3. **8-View Senior Engineering Audit & Adversarial Verdict:** Execute all 8 Senior Audit views with Independent Senior Verifier `VERDICT: PASS` / `VERDICT: FAIL`.
+4. **Deep Testing & Failure Recovery:** Execute baseline checks, unit/PostgreSQL/ORM/Alembic checks, FastAPI `TestClient`/`AsyncClient` + rate limits, multi-tenant negative tests, mocked AI/RAG tests, prompt-injection checks, and conditional local `/browser` checks (synthetic data only).
+5. **Dynamic All-Previous-Phase Regression:** Execute targeted tests $\rightarrow$ active phase cumulative tests $\rightarrow$ regression suite for **ALL PREVIOUSLY COMPLETED PHASES** $\rightarrow$ full project regression suite (`pytest -v`).
+6. **4 Static Quality Gates:** Pass Ruff (`0 errors`), Black (`0 diffs`), isort (`0 diffs`), and compileall (`0 errors`).
+7. **Database & Git Verification:** Verify Alembic head (`0008 (head)`) is unchanged and inspect `git status` / `git diff` (zero Git mutations).
+8. **Automatic Documentation Synchronization:** Review and update affected documentation across `docs/`.
+9. **Permanent Subphase Report & Quality Gate:** Save the 29-section canonical completion report to `docs/phase_reports/phase_<P>_<NAME>/phase_<P>_<S>_<official_subphase_name>.md` and pass the Report Quality Gate.
+10. **Concise Master Plan Update:** Synchronize `PHASE_<P>_IMPLEMENTATION_PLAN.md` within the $\le 100$ new non-blank lines limit.
+11. **Transient Downloadable Final Walkthrough:** Generate the complete 45-point final walkthrough artifact (`walkthrough.md`) in the conversation UI for manual export (`⋮` $\rightarrow$ Export Artifact; never saved in repo or auto-copied).
+12. **Bounded Loop Re-Opening Rule:** Failure of ANY gate, test, check, or audit view reopens `FAIL -> ROOT CAUSE -> MINIMAL FIX -> RETEST -> REQUIRED REGRESSION`, capped at **3 distinct cycles** per failing gate with **0 byte-identical retries**; stop and report genuine external blockers.
 
 
 ## Never Do

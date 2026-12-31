@@ -9,12 +9,14 @@ management, and cascade soft-deletion.
 
 from __future__ import annotations
 
+import hashlib
 import math
+import re
 import uuid
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
-from sqlalchemy import func, select, update
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -98,7 +100,10 @@ class PolicyDocumentRepository(TenantRepository[PolicyDocument]):
         )
         query = self._apply_soft_delete_filter(query, include_deleted)
         result = await self.db.execute(query)
-        return result.scalar_one_or_none()
+        doc = result.scalar_one_or_none()
+        if doc is not None and doc.chunks:
+            doc.chunks.sort(key=lambda c: (c.chunk_index, str(c.id)))
+        return doc
 
     async def update_status(
         self,
@@ -158,6 +163,29 @@ class PolicyDocumentRepository(TenantRepository[PolicyDocument]):
             await self.db.execute(stmt)
             await self.db.flush()
             return True
+
+    async def get_corpus_version(self) -> str:
+        """
+        Compute a deterministic tenant corpus fingerprint from active indexed documents
+        so query caches automatically invalidate on document upload or deletion.
+        """
+        stmt = select(
+            func.count(self.model.id),
+            func.coalesce(func.sum(self.model.chunk_count), 0),
+            func.max(self.model.updated_at),
+            func.max(self.model.indexed_at),
+        ).where(
+            self.model.company_id == self.company_id,
+            self.model.is_deleted.is_(False),
+            self.model.status == PolicyDocumentStatus.INDEXED,
+        )
+        row = (await self.db.execute(stmt)).one()
+        doc_count = int(row[0] or 0)
+        chunk_sum = int(row[1] or 0)
+        max_updated = row[2].isoformat() if row[2] is not None else "none"
+        max_indexed = row[3].isoformat() if row[3] is not None else "none"
+        raw = f"{self.company_id}:{doc_count}:{chunk_sum}:{max_updated}:{max_indexed}"
+        return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
 
 
 class PolicyChunkRepository(TenantRepository[PolicyChunk]):
@@ -355,8 +383,95 @@ class PolicyChunkRepository(TenantRepository[PolicyChunk]):
         if document_id:
             stmt = stmt.where(self.model.document_id == document_id)
 
-        stmt = stmt.order_by(cosine_dist.asc(), self.model.id.asc()).limit(top_k)
+        stmt = stmt.order_by(
+            cosine_dist.asc(),
+            func.coalesce(PolicyDocument.indexed_at, PolicyDocument.created_at).desc(),
+            self.model.id.asc(),
+        ).limit(top_k)
 
         result = await self.db.execute(stmt)
         rows = result.all()
         return [(row[0], float(row[1])) for row in rows]
+
+    async def search_lexical_chunks(
+        self,
+        query_text: str,
+        top_k: int = 5,
+        category: Optional[str] = None,
+        document_id: Optional[uuid.UUID] = None,
+    ) -> List[Tuple[PolicyChunk, float]]:
+        """
+        Bounded PostgreSQL full-text and exact-code lexical fallback search with
+        strict dual-tenant isolation, invoked only when dense vector search finds no hits.
+        """
+        if not query_text or not isinstance(query_text, str) or not query_text.strip():
+            return []
+        if top_k < 1 or top_k > 50:
+            raise ValidationFailedError("Parameter 'top_k' must be between 1 and 50.")
+
+        clean_q = query_text.strip()
+        ts_vector = func.to_tsvector("english", self.model.content)
+        ts_query = func.plainto_tsquery("english", clean_q)
+        rank_expr = func.ts_rank_cd(ts_vector, ts_query)
+
+        # Extract policy codes/acronyms (e.g., POL-402, FMLA, PTO-2026) for exact match
+        code_tokens = re.findall(
+            r"\b[A-Za-z0-9]+-[A-Za-z0-9-]+\b|\b[A-Z]{2,}[0-9]*\b", clean_q
+        )[:5]
+        match_predicates = [ts_vector.op("@@")(ts_query)]
+        for token in code_tokens:
+            escaped = (
+                token.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            )
+            match_predicates.append(
+                self.model.content.ilike(f"%{escaped}%", escape="\\")
+            )
+
+        stmt = (
+            select(self.model, rank_expr.label("lex_rank"))
+            .join(PolicyDocument, self.model.document_id == PolicyDocument.id)
+            .where(
+                self.model.company_id == self.company_id,
+                PolicyDocument.company_id == self.company_id,
+                self.model.is_deleted.is_(False),
+                PolicyDocument.is_deleted.is_(False),
+                PolicyDocument.status == PolicyDocumentStatus.INDEXED,
+                or_(*match_predicates),
+            )
+        )
+
+        if category:
+            stmt = stmt.where(PolicyDocument.category == category)
+        if document_id:
+            stmt = stmt.where(self.model.document_id == document_id)
+
+        stmt = stmt.order_by(rank_expr.desc(), self.model.id.asc()).limit(top_k)
+
+        result = await self.db.execute(stmt)
+        rows = result.all()
+        if not rows:
+            return []
+
+        # Deterministic score in [0.65, 0.85] based on query-term coverage & exact code match
+        query_terms = {
+            t.lower() for t in re.findall(r"[A-Za-z0-9_-]{2,}", clean_q) if len(t) >= 2
+        }
+        scored: List[Tuple[PolicyChunk, float]] = []
+        for chunk, lex_rank in rows:
+            content_lower = (chunk.content or "").lower()
+            term_hits = (
+                sum(1 for t in query_terms if t in content_lower) / len(query_terms)
+                if query_terms
+                else 0.0
+            )
+            code_hit = any(tok.lower() in content_lower for tok in code_tokens)
+            if term_hits == 0.0 and not code_hit and float(lex_rank or 0.0) <= 0.0:
+                continue
+            bounded_score = min(
+                0.85,
+                0.65 + (0.15 * term_hits) + (0.05 if code_hit else 0.0),
+            )
+            scored.append((chunk, round(bounded_score, 4)))
+
+        scored.sort(key=lambda pair: (-pair[1], str(pair[0].id)))
+        return scored[:top_k]

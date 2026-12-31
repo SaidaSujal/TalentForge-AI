@@ -1,0 +1,108 @@
+<aside class="w-full lg:w-64 bg-slate-900 text-slate-100 flex-shrink-0 flex flex-col border-b lg:border-b-0 lg:border-r border-slate-800">
+    <div class="px-5 py-5 border-b border-slate-800 flex items-center gap-3">
+        <div class="h-9 w-9 rounded-lg bg-indigo-600 flex items-center justify-center text-white font-bold text-sm shadow-sm">
+            TF
+        </div>
+        <div>
+            <p class="text-sm font-semibold tracking-tight text-white">TalentForge AI</p>
+            <p class="text-xs text-slate-400">HR Intelligence V1</p>
+        </div>
+    </div>
+
+    <nav aria-label="HR Modules" class="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
+        <p class="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+            Active Modules
+        </p>
+        <a
+            href="/candidates"
+            class="flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-medium transition-colors {% if active_page == 'candidates' %}bg-indigo-600 text-white shadow-sm{% else %}text-slate-300 hover:bg-slate-800 hover:text-white{% endif %}"
+            {% if active_page == 'candidates' %}aria-current="page"{% endif %}
+        >
+            <span>Resume Screening &amp; ATS</span>
+            <span class="text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-200 border border-emerald-400/30">
+                5.1
+            </span>
+        </a>
+        <a
+            href="/policy-chat"
+            class="flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-medium transition-colors {% if active_page == 'policy_chat' %}bg-indigo-600 text-white shadow-sm{% else %}text-slate-300 hover:bg-slate-800 hover:text-white{% endif %}"
+            {% if active_page == 'policy_chat' %}aria-current="page"{% endif %}
+        >
+            <span>Policy RAG Chatbot</span>
+            <span class="text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-200 border border-emerald-400/30">
+                5.2
+            </span>
+        </a>
+        <a
+            href="/jobs"
+            class="flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-medium transition-colors {% if active_page == 'jobs' %}bg-indigo-600 text-white shadow-sm{% else %}text-slate-300 hover:bg-slate-800 hover:text-white{% endif %}"
+            {% if active_page == 'jobs' %}aria-current="page"{% endif %}
+        >
+            <span>JD Generator</span>
+            <span class="text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-200 border border-emerald-400/30">
+                5.3
+            </span>
+        </a>
+        <a
+            href="/onboarding"
+            class="flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-medium transition-colors {% if active_page == 'onboarding' %}bg-indigo-600 text-white shadow-sm{% else %}text-slate-300 hover:bg-slate-800 hover:text-white{% endif %}"
+            {% if active_page == 'onboarding' %}aria-current="page"{% endif %}
+        >
+            <span>Onboarding Plans</span>
+            <span class="text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-200 border border-emerald-400/30">
+                5.4
+            </span>
+        </a>
+        <a
+            href="/performance"
+            class="flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-medium transition-colors {% if active_page == 'performance' %}bg-indigo-600 text-white shadow-sm{% else %}text-slate-300 hover:bg-slate-800 hover:text-white{% endif %}"
+            {% if active_page == 'performance' %}aria-current="page"{% endif %}
+        >
+            <span>Performance Reviews</span>
+            <span class="text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-200 border border-emerald-400/30">
+                5.5
+            </span>
+        </a>
+        <a
+            href="/attrition"
+            class="flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-medium transition-colors {% if active_page == 'attrition' %}bg-indigo-600 text-white shadow-sm{% else %}text-slate-300 hover:bg-slate-800 hover:text-white{% endif %}"
+            {% if active_page == 'attrition' %}aria-current="page"{% endif %}
+        >
+            <span>Attrition Risk</span>
+            <span class="text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-200 border border-emerald-400/30">
+                5.6
+            </span>
+        </a>
+
+        <a
+            href="/learning"
+            class="flex items-center justify-between px-3 py-2 rounded-lg text-sm transition-colors {% if active_page == 'learning' %}bg-indigo-600/20 text-white font-semibold border border-indigo-500/30{% else %}text-slate-300 hover:bg-slate-800 hover:text-white{% endif %}"
+            {% if active_page == 'learning' %}aria-current="page"{% endif %}
+        >
+            <span>Learning &amp; Training</span>
+            <span class="text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-200 border border-emerald-400/30">
+                5.7
+            </span>
+        </a>
+
+        <a
+            href="/interviews"
+            class="flex items-center justify-between px-3 py-2 rounded-lg text-sm transition-colors {% if active_page == 'interviews' %}bg-indigo-600/20 text-white font-semibold border border-indigo-500/30{% else %}text-slate-300 hover:bg-slate-800 hover:text-white{% endif %}"
+            {% if active_page == 'interviews' %}aria-current="page"{% endif %}
+        >
+            <span>Interview Kits</span>
+            <span class="text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-200 border border-emerald-400/30">
+                5.8
+            </span>
+        </a>
+
+        <p class="px-3 pt-4 pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+            Upcoming Modules
+        </p>
+
+        <div aria-disabled="true" class="flex items-center justify-between px-3 py-2 rounded-lg text-sm text-slate-500 cursor-not-allowed select-none">
+            <span>Analytics &amp; Exports</span>
+            <span class="text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">Upcoming</span>
+        </div>
+    </nav>
+</aside>

@@ -43,11 +43,19 @@ class PromptGuard:
         re.compile(r"\bjailbreak\b", re.IGNORECASE),
     ]
 
+    # Zero-width & invisible directional/format characters that can split keywords
+    _ZERO_WIDTH_RE = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060\ufeff\xad]")
+
     # Structural prompt delimiters that must be neutralized if injected
     DELIMITERS_REGEX = re.compile(
-        r"\[\s*(user input start|user input end|context start|context end|output format)\s*\]",
+        r"\[\s*(user input start|user input end|context start|context end|output format|/?untrusted data)\s*\]",
         re.IGNORECASE,
     )
+
+    @classmethod
+    def _strip_zero_width(cls, text: str) -> str:
+        """Remove zero-width and invisible formatting characters before inspection."""
+        return cls._ZERO_WIDTH_RE.sub("", text)
 
     @classmethod
     def scan_injection(cls, user_input: str) -> bool:
@@ -58,8 +66,9 @@ class PromptGuard:
         if not user_input or not isinstance(user_input, str):
             return False
 
+        normalized = cls._strip_zero_width(user_input)
         for pattern in cls.INJECTION_PATTERNS:
-            if pattern.search(user_input):
+            if pattern.search(normalized):
                 logger.warning(
                     "Prompt injection signature detected.",
                     extra={"extra_fields": {"matched_pattern": pattern.pattern}},
@@ -70,14 +79,17 @@ class PromptGuard:
     @classmethod
     def sanitize(cls, user_input: str) -> str:
         """
-        Strips HTML/XML-like tags and neutralizes delimiter blocks in the input.
+        Strips zero-width characters, HTML/XML-like tags, and neutralizes delimiter blocks in the input.
         Preserves original casing and spacing of delimiter contents, only changing brackets to parentheses.
         """
         if not user_input or not isinstance(user_input, str):
             return ""
 
+        # Strip zero-width evasion characters
+        sanitized = cls._strip_zero_width(user_input)
+
         # Remove HTML/XML tags
-        sanitized = re.sub(r"<[^>]*>", "", user_input)
+        sanitized = re.sub(r"<[^>]*>", "", sanitized)
 
         # Neutralize any matching delimiters (e.g. [USER INPUT START] -> (USER INPUT START))
         sanitized = cls.DELIMITERS_REGEX.sub(

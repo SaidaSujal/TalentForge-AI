@@ -428,13 +428,15 @@ class TestModelSwappabilityMatrix:
         """Item L: Active defaults resolve to viable models, not dead EOL models."""
         alias_reason, model_reason, _ = model_router.resolve_route("policy_reasoning")
         assert alias_reason == ModelAlias.LARGE
-        assert model_reason == "openai/gpt-oss-20b"
+        assert model_reason == "nvidia/nemotron-3.5-lightning-30b-a3b"
+        assert model_reason != "openai/gpt-oss-20b"
         assert model_reason != "meta/llama-3.3-70b-instruct"
         assert model_reason != "meta/llama-3.1-70b-instruct"
 
         alias_embed, model_embed, _ = model_router.resolve_route("embedding")
         assert alias_embed == ModelAlias.EMBEDDING
-        assert model_embed == "nvidia/nemotron-3-embed-1b"
+        assert model_embed == "nvidia/nemotron-3.5-embed-1b"
+        assert model_embed != "nvidia/nemotron-3-embed-1b"
         assert model_embed != "nvidia/nv-embedqa-e5-v5"
         assert model_embed != "snowflake/snowflake-arctic-embed-l"
         assert model_embed != "nvidia/nv-embed-v1"
@@ -666,17 +668,22 @@ class TestTargetedReleaseBlockerRecovery:
             with pytest.raises(AIModelUnavailableError, match="DEPRECATED / RETIRED"):
                 model_router.resolve_route("policy_reasoning")
 
-        # Recovery: Central configuration updated to active verified Model C (openai/gpt-oss-20b)
+        # Recovery: Central configuration updated to active verified Model C (nvidia/nemotron-3.5-lightning-30b-a3b)
         # Feature code remains completely untouched and now resolves to Model C
         with (
             patch.object(settings, "ai_provider", "nvidia"),
-            patch.object(settings, "ai_large_model", "openai/gpt-oss-20b"),
+            patch.object(
+                settings, "ai_large_model", "nvidia/nemotron-3.5-lightning-30b-a3b"
+            ),
             patch.object(settings, "ai_api_key", "test-key"),
         ):
             alias, model_id, config = model_router.resolve_route("policy_reasoning")
             assert alias == ModelAlias.LARGE
-            assert model_id == "openai/gpt-oss-20b"
-            assert config.model_registry["large"] == "openai/gpt-oss-20b"
+            assert model_id == "nvidia/nemotron-3.5-lightning-30b-a3b"
+            assert (
+                config.model_registry["large"]
+                == "nvidia/nemotron-3.5-lightning-30b-a3b"
+            )
 
     def test_03_retired_model_410_handling(self) -> None:
         """3. Retired-model 410 handling: HTTP 410 becomes non-transient AIModelUnavailableError."""
@@ -1325,35 +1332,47 @@ class TestNvidiaChatModelAndEmbeddingBlockerResolution:
     """
 
     def test_gpt_oss_20b_registered_in_central_model_registry(self) -> None:
-        """Verify openai/gpt-oss-20b is registered with chat completion and structured output."""
-        caps = ModelProviderRegistry.get_capabilities("openai/gpt-oss-20b")
+        """Verify nvidia/nemotron-3.5-lightning-30b-a3b is active and retired openai/gpt-oss-20b is deprecated."""
+        caps = ModelProviderRegistry.get_capabilities(
+            "nvidia/nemotron-3.5-lightning-30b-a3b"
+        )
         assert caps is not None
         assert caps.chat_completion_supported is True
         assert caps.structured_output_supported is True
         assert caps.max_context_tokens >= 32768
 
-        state = ModelProviderRegistry.get_operational_state("openai/gpt-oss-20b")
+        state = ModelProviderRegistry.get_operational_state(
+            "nvidia/nemotron-3.5-lightning-30b-a3b"
+        )
         assert state is not None
         assert state.catalog_status == ModelCatalogStatus.AVAILABLE
         assert state.is_blocked is False
         assert state.is_deprecated is False
 
         is_eligible, err = ModelProviderRegistry.is_model_eligible(
-            "openai/gpt-oss-20b", required_caps=["completion", "structured_output"]
+            "nvidia/nemotron-3.5-lightning-30b-a3b",
+            required_caps=["completion", "structured_output"],
         )
         assert is_eligible is True
         assert err is None
 
+        retired_state = ModelProviderRegistry.get_operational_state(
+            "openai/gpt-oss-20b"
+        )
+        assert retired_state is not None
+        assert retired_state.is_deprecated is True
+        assert retired_state.is_blocked is True
+
     def test_small_model_active_default_resolution(self) -> None:
-        """Verify meta/llama-3.2-11b-vision-instruct is the active small model default for nvidia."""
+        """Verify poolside/laguna-xs-2.1 is the active small model default for nvidia."""
         with patch.object(settings, "ai_small_model", ""):
             with patch.object(settings, "ai_provider", "nvidia"):
                 small_id = get_model_id_for_alias(ModelAlias.SMALL)
-                assert small_id == "meta/llama-3.2-11b-vision-instruct"
+                assert small_id == "poolside/laguna-xs-2.1"
 
             with patch.object(settings, "ai_provider", "openai_compatible"):
                 small_id_compat = get_model_id_for_alias(ModelAlias.SMALL)
-                assert small_id_compat == "meta/llama-3.2-11b-vision-instruct"
+                assert small_id_compat == "poolside/laguna-xs-2.1"
 
     @pytest.mark.asyncio
     async def test_openai_compatible_adapter_invokes_nvidia_gpt_oss_20b_offline(
@@ -1503,8 +1522,10 @@ class TestPhase48NvidiaHostedInferenceRecovery:
     """
 
     def test_gpt_oss_20b_operational_state_and_routing(self) -> None:
-        """Verify openai/gpt-oss-20b is registered, validated, active, and routable as small model."""
-        state = ModelProviderRegistry.get_operational_state("openai/gpt-oss-20b")
+        """Verify active nemotron-3.5-lightning-30b-a3b is routable and retired openai/gpt-oss-20b is blocked."""
+        state = ModelProviderRegistry.get_operational_state(
+            "nvidia/nemotron-3.5-lightning-30b-a3b"
+        )
         assert state is not None
         assert state.provider == "nvidia"
         assert state.capabilities.chat_completion_supported is True
@@ -1513,18 +1534,25 @@ class TestPhase48NvidiaHostedInferenceRecovery:
         assert state.is_blocked is False
         assert state.is_deprecated is False
 
-        with patch.object(settings, "ai_small_model", "openai/gpt-oss-20b"):
+        with patch.object(
+            settings, "ai_small_model", "nvidia/nemotron-3.5-lightning-30b-a3b"
+        ):
             resolved = get_model_id_for_alias(ModelAlias.SMALL)
-            assert resolved == "openai/gpt-oss-20b"
+            assert resolved == "nvidia/nemotron-3.5-lightning-30b-a3b"
+
+        retired = ModelProviderRegistry.get_operational_state("openai/gpt-oss-20b")
+        assert retired is not None
+        assert retired.is_deprecated is True
+        assert retired.is_blocked is True
 
     def test_nemotron_3_embed_1b_routing_when_2048_schema_configured(self) -> None:
-        """Verify nvidia/nemotron-3-embed-1b routes cleanly when 2048 schema is active."""
+        """Verify nvidia/nemotron-3.5-embed-1b routes cleanly when 2048 schema is active."""
         with patch.object(settings, "ai_embedding_dimensions", 2048):
             with patch.object(
-                settings, "ai_embedding_model", "nvidia/nemotron-3-embed-1b"
+                settings, "ai_embedding_model", "nvidia/nemotron-3.5-embed-1b"
             ):
                 resolved = get_model_id_for_alias(ModelAlias.EMBEDDING)
-                assert resolved == "nvidia/nemotron-3-embed-1b"
+                assert resolved == "nvidia/nemotron-3.5-embed-1b"
 
     def test_1024_model_rejected_when_2048_schema_configured(self) -> None:
         """Verify 1024-dim model fails closed when active schema dimension is 2048."""
@@ -1541,8 +1569,14 @@ class TestPhase48NvidiaHostedInferenceRecovery:
         """Verify ModelProviderRegistry health, lifecycle, and compatible model query APIs."""
         # Lifecycle state inspection
         assert (
-            ModelProviderRegistry.get_lifecycle_state("openai/gpt-oss-20b")
+            ModelProviderRegistry.get_lifecycle_state(
+                "nvidia/nemotron-3.5-lightning-30b-a3b"
+            )
             == ModelLifecycleState.ACTIVE
+        )
+        assert (
+            ModelProviderRegistry.get_lifecycle_state("openai/gpt-oss-20b")
+            == ModelLifecycleState.BLOCKED
         )
         assert (
             ModelProviderRegistry.get_lifecycle_state("meta/llama-3.1-8b-instruct")
@@ -1551,12 +1585,12 @@ class TestPhase48NvidiaHostedInferenceRecovery:
 
         # Compatible embedding model listing
         compatible_2048 = ModelProviderRegistry.get_compatible_embedding_models(2048)
-        assert "nvidia/nemotron-3-embed-1b" in compatible_2048
+        assert "nvidia/nemotron-3.5-embed-1b" in compatible_2048
         assert "snowflake/snowflake-arctic-embed-l" not in compatible_2048
 
         compatible_1024 = ModelProviderRegistry.get_compatible_embedding_models(1024)
         assert "snowflake/snowflake-arctic-embed-l" in compatible_1024
-        assert "nvidia/nemotron-3-embed-1b" not in compatible_1024
+        assert "nvidia/nemotron-3.5-embed-1b" not in compatible_1024
 
         # Empirical verification recording
         ModelProviderRegistry.record_verification_result(
@@ -1571,9 +1605,15 @@ class TestPhase48NvidiaHostedInferenceRecovery:
 
         # Health report structure
         report = ModelProviderRegistry.get_health_report()
-        assert "openai/gpt-oss-20b" in report
-        assert report["openai/gpt-oss-20b"]["lifecycle_state"] == "active"
-        assert report["openai/gpt-oss-20b"]["live_validation_status"] == "validated"
+        assert "nvidia/nemotron-3.5-lightning-30b-a3b" in report
+        assert (
+            report["nvidia/nemotron-3.5-lightning-30b-a3b"]["lifecycle_state"]
+            == "active"
+        )
+        assert (
+            report["nvidia/nemotron-3.5-lightning-30b-a3b"]["live_validation_status"]
+            == "validated"
+        )
 
     def test_backup_chat_route_fallback_opt_in_only(self) -> None:
         """Verify backup chat route is available only with explicit opt-in and blocked for embeddings."""
@@ -1582,12 +1622,16 @@ class TestPhase48NvidiaHostedInferenceRecovery:
 
         # 2. Enabled with configured model
         with patch.object(settings, "ai_enable_backup_chat_fallback", True):
-            with patch.object(settings, "ai_backup_chat_model", "openai/gpt-oss-20b"):
+            with patch.object(
+                settings,
+                "ai_backup_chat_model",
+                "nvidia/nemotron-3.5-lightning-30b-a3b",
+            ):
                 route = model_router.resolve_backup_chat_route("small_generation")
                 assert route is not None
                 alias, model_id, _ = route
                 assert alias == ModelAlias.SMALL
-                assert model_id == "openai/gpt-oss-20b"
+                assert model_id == "nvidia/nemotron-3.5-lightning-30b-a3b"
 
                 # 3. Embeddings NEVER fall back automatically across vector spaces
                 assert model_router.resolve_backup_chat_route("embedding") is None
@@ -1836,16 +1880,16 @@ class TestPhase48NvidiaHostedInferenceRecovery:
         alias_emb, model_emb, _ = model_router.resolve_route("embedding")
 
         assert alias_sm == ModelAlias.SMALL
-        assert model_sm == "meta/llama-3.2-11b-vision-instruct"
+        assert model_sm == "poolside/laguna-xs-2.1"
 
         assert alias_lg == ModelAlias.LARGE
-        assert model_lg == "openai/gpt-oss-20b"
+        assert model_lg == "nvidia/nemotron-3.5-lightning-30b-a3b"
 
         assert alias_adv == ModelAlias.ADVANCED
-        assert model_adv == "nvidia/nemotron-3-super-120b-a12b"
+        assert model_adv == "nvidia/nemotron-3.5-super-vl-120b-a12b"
 
         assert alias_emb == ModelAlias.EMBEDDING
-        assert model_emb == "nvidia/nemotron-3-embed-1b"
+        assert model_emb == "nvidia/nemotron-3.5-embed-1b"
 
         # Strictly enforce all four model IDs are distinct
         all_models = [model_sm, model_lg, model_adv, model_emb]
@@ -1951,37 +1995,44 @@ class TestPhase48NvidiaHostedInferenceRecovery:
         assert s.ai_embedding_dimensions == 2048
 
     def test_llama_3_2_11b_capabilities_and_pricing(self) -> None:
-        """Verify meta/llama-3.2-11b-vision-instruct capability profile and pricing metadata."""
+        """Verify active poolside/laguna-xs-2.1 capability/pricing, bolt-e4b FAILED status, and retired llama-3.2-11b deprecation."""
         from decimal import Decimal
 
         from app.services.ai.pricing import PricingRegistry
 
-        caps = ModelProviderRegistry.get_capabilities(
-            "meta/llama-3.2-11b-vision-instruct"
-        )
+        caps = ModelProviderRegistry.get_capabilities("poolside/laguna-xs-2.1")
         assert caps is not None
         assert caps.chat_completion_supported is True
         assert caps.structured_output_supported is True
         assert caps.streaming_supported is True
-        assert caps.max_context_tokens == 131072
+        assert caps.max_context_tokens == 262144
 
-        op_state = ModelProviderRegistry.get_operational_state(
-            "meta/llama-3.2-11b-vision-instruct"
-        )
+        op_state = ModelProviderRegistry.get_operational_state("poolside/laguna-xs-2.1")
         assert op_state is not None
         assert op_state.lifecycle_state == ModelLifecycleState.ACTIVE
         assert op_state.live_validation_status == LiveValidationStatus.VALIDATED
         assert op_state.is_blocked is False
 
-        pricing = ModelProviderRegistry.get_pricing(
+        bolt_state = ModelProviderRegistry.get_operational_state(
+            "nvidia/nemotron-3.5-bolt-e4b"
+        )
+        assert bolt_state is not None
+        assert bolt_state.live_validation_status == LiveValidationStatus.FAILED
+
+        retired_state = ModelProviderRegistry.get_operational_state(
             "meta/llama-3.2-11b-vision-instruct"
         )
+        assert retired_state is not None
+        assert retired_state.lifecycle_state == ModelLifecycleState.DEPRECATED
+        assert retired_state.is_blocked is True
+
+        pricing = ModelProviderRegistry.get_pricing("poolside/laguna-xs-2.1")
         assert pricing is not None
         assert pricing["input"] == Decimal("0.000100")
         assert pricing["output"] == Decimal("0.000100")
 
         estimate = PricingRegistry.get_cost_estimate(
-            "meta/llama-3.2-11b-vision-instruct",
+            "poolside/laguna-xs-2.1",
             prompt_tokens=1000,
             completion_tokens=1000,
         )
@@ -1989,14 +2040,21 @@ class TestPhase48NvidiaHostedInferenceRecovery:
         assert estimate.cost == Decimal("0.000200")
 
     def test_nemotron_3_super_120b_operational_state_active(self) -> None:
-        """Verify nvidia/nemotron-3-super-120b-a12b is marked VALIDATED and ACTIVE."""
+        """Verify active nemotron-3.5-super-vl-120b-a12b is ACTIVE and retired nemotron-3-super-120b is DEPRECATED."""
         op_state = ModelProviderRegistry.get_operational_state(
-            "nvidia/nemotron-3-super-120b-a12b"
+            "nvidia/nemotron-3.5-super-vl-120b-a12b"
         )
         assert op_state is not None
         assert op_state.lifecycle_state == ModelLifecycleState.ACTIVE
         assert op_state.live_validation_status == LiveValidationStatus.VALIDATED
         assert op_state.is_blocked is False
+
+        retired_state = ModelProviderRegistry.get_operational_state(
+            "nvidia/nemotron-3-super-120b-a12b"
+        )
+        assert retired_state is not None
+        assert retired_state.lifecycle_state == ModelLifecycleState.DEPRECATED
+        assert retired_state.is_blocked is True
 
     def test_nv_embedqa_e5_v5_marked_deprecated_http_410(self) -> None:
         """Verify nvidia/nv-embedqa-e5-v5 is marked DEPRECATED and BLOCKED due to HTTP 410 EOL."""
@@ -2029,7 +2087,11 @@ class TestPhase48NvidiaHostedInferenceRecovery:
 
         # Configure backup model and opt-in
         with patch.object(settings, "ai_enable_backup_chat_fallback", True):
-            with patch.object(settings, "ai_backup_small_model", "openai/gpt-oss-20b"):
+            with patch.object(
+                settings,
+                "ai_backup_small_model",
+                "nvidia/nemotron-3.5-lightning-30b-a3b",
+            ):
                 # Mock client post: first call fails with AIServiceError, second call succeeds
                 mock_success_resp = AICompletionResponse(
                     text="Drafted by backup model",
@@ -2037,7 +2099,7 @@ class TestPhase48NvidiaHostedInferenceRecovery:
                     completion_tokens=10,
                     total_tokens=30,
                     latency_ms=15.0,
-                    model_id="openai/gpt-oss-20b",
+                    model_id="nvidia/nemotron-3.5-lightning-30b-a3b",
                     provider_name="mock",
                 )
 
@@ -2069,10 +2131,13 @@ class TestPhase48NvidiaHostedInferenceRecovery:
                         bypass_cache=True,
                     )
 
-                    assert result.model_used == "openai/gpt-oss-20b"
+                    assert result.model_used == "nvidia/nemotron-3.5-lightning-30b-a3b"
                     assert result.response_text == "Drafted by backup model"
                     assert result.metadata.get("fallback_used") is True
-                    assert result.metadata.get("fallback_model") == "openai/gpt-oss-20b"
+                    assert (
+                        result.metadata.get("fallback_model")
+                        == "nvidia/nemotron-3.5-lightning-30b-a3b"
+                    )
                     assert result.metadata.get("primary_failure") == "AIServiceError"
 
     @pytest.mark.asyncio
@@ -2138,25 +2203,29 @@ class TestPhase48NvidiaHostedInferenceRecovery:
         from app.services.ai.model_router import ModelAlias, model_router
 
         with patch.object(settings, "ai_enable_backup_chat_fallback", True):
-            with patch.object(settings, "ai_backup_small_model", "openai/gpt-oss-20b"):
+            with patch.object(
+                settings,
+                "ai_backup_small_model",
+                "nvidia/nemotron-3.5-lightning-30b-a3b",
+            ):
                 with patch.object(
                     settings,
                     "ai_backup_large_model",
-                    "nvidia/nemotron-3-super-120b-a12b",
+                    "nvidia/nemotron-3.5-super-vl-120b-a12b",
                 ):
                     small_route = model_router.resolve_backup_chat_route(
                         "small_generation"
                     )
                     assert small_route is not None
                     assert small_route[0] == ModelAlias.SMALL
-                    assert small_route[1] == "openai/gpt-oss-20b"
+                    assert small_route[1] == "nvidia/nemotron-3.5-lightning-30b-a3b"
 
                     large_route = model_router.resolve_backup_chat_route(
                         "large_reasoning"
                     )
                     assert large_route is not None
                     assert large_route[0] == ModelAlias.LARGE
-                    assert large_route[1] == "nvidia/nemotron-3-super-120b-a12b"
+                    assert large_route[1] == "nvidia/nemotron-3.5-super-vl-120b-a12b"
 
                     # Embeddings never fall back
                     assert model_router.resolve_backup_chat_route("embedding") is None
@@ -2201,3 +2270,92 @@ class TestPhase48NvidiaHostedInferenceRecovery:
             with pytest.raises(AIResponseError, match="empty or null content"):
                 await adapter.generate_completion(model_id="test-model", prompt="test")
         await adapter.close()
+
+    @pytest.mark.asyncio
+    async def test_nemotron_3_5_embed_normalizes_unsupported_truncate_start(
+        self,
+    ) -> None:
+        """Verify truncate='START' is normalized to 'END' for nvidia/nemotron-3.5-embed-1b."""
+        import json
+
+        captured_payloads: list[dict] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            captured_payloads.append(json.loads(request.content.decode("utf-8")))
+            return httpx.Response(
+                200,
+                request=request,
+                json={
+                    "data": [{"embedding": [0.01] * 2048, "index": 0}],
+                    "usage": {"prompt_tokens": 4, "total_tokens": 4},
+                },
+            )
+
+        transport = httpx.MockTransport(handler)
+        async with httpx.AsyncClient(transport=transport) as client:
+            adapter = OpenAICompatibleAdapter(
+                config=ProviderConfig(
+                    provider_name="nvidia",
+                    base_url="https://integrate.api.nvidia.com/v1",
+                    timeout=5,
+                    retry_policy={"max_retries": 0},
+                    model_registry={},
+                    capability_metadata={
+                        "nvidia/nemotron-3.5-embed-1b": {
+                            "embeddings_supported": True,
+                            "embedding_dimensions": 2048,
+                        }
+                    },
+                    api_key="valid-key",
+                ),
+                client=client,
+            )
+            resp = await adapter.generate_embeddings(
+                model_id="nvidia/nemotron-3.5-embed-1b",
+                text="Policy test",
+                truncate="START",
+            )
+            assert len(resp.embedding) == 2048
+            assert captured_payloads[0]["truncate"] == "END"
+
+    @pytest.mark.asyncio
+    async def test_http_400_and_402_zero_retries_and_sanitized(self) -> None:
+        """Verify HTTP 400 -> AIInvalidRequestError and HTTP 402 -> AIQuotaExhaustedError with 0 retries."""
+        from app.core.errors import AIInvalidRequestError, AIQuotaExhaustedError
+
+        for status_code, expected_exc in (
+            (400, AIInvalidRequestError),
+            (402, AIQuotaExhaustedError),
+        ):
+            attempts = 0
+
+            def handler(request: httpx.Request, code=status_code) -> httpx.Response:
+                nonlocal attempts
+                attempts += 1
+                return httpx.Response(
+                    code,
+                    request=request,
+                    text='{"error": "request failed", "api_key": "nvapi-secret-leak"}',
+                )
+
+            transport = httpx.MockTransport(handler)
+            async with httpx.AsyncClient(transport=transport) as client:
+                adapter = OpenAICompatibleAdapter(
+                    config=ProviderConfig(
+                        provider_name="nvidia",
+                        base_url="https://integrate.api.nvidia.com/v1",
+                        timeout=5,
+                        retry_policy={"max_retries": 3, "backoff_factor": 1.0},
+                        model_registry={},
+                        capability_metadata={},
+                        api_key="valid-key",
+                    ),
+                    client=client,
+                )
+                with pytest.raises(expected_exc) as exc_info:
+                    await adapter.generate_completion(
+                        model_id="nvidia/nemotron-3.5-bolt-e4b",
+                        prompt="Hello",
+                    )
+                assert attempts == 1
+                assert "nvapi-secret-leak" not in str(exc_info.value)

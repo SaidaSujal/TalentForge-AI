@@ -16,6 +16,34 @@ logger = logging.getLogger(__name__)
 # Model pricing structure (USD per 1,000 tokens)
 # Source-of-truth metadata mapping input/output rates.
 MODEL_PRICING_TABLE: Final[Dict[str, Dict[str, Decimal]]] = {
+    "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning": {
+        "input": Decimal("0.000100"),
+        "output": Decimal("0.000100"),
+    },
+    "poolside/laguna-xs-2.1": {
+        "input": Decimal("0.000100"),
+        "output": Decimal("0.000100"),
+    },
+    "nvidia/nemotron-3.5-bolt-e4b": {
+        "input": Decimal("0.000100"),
+        "output": Decimal("0.000100"),
+    },
+    "nvidia/nemotron-3.5-lightning-30b-a3b": {
+        "input": Decimal("0.000150"),
+        "output": Decimal("0.000150"),
+    },
+    "nvidia/nemotron-3.5-super-vl-120b-a12b": {
+        "input": Decimal("0.000700"),
+        "output": Decimal("0.000700"),
+    },
+    "nvidia/nemotron-3.5-embed-1b": {
+        "input": Decimal("0.000100"),
+        "output": Decimal("0.000000"),
+    },
+    "nvidia/nemotron-3.5-embed-8b": {
+        "input": Decimal("0.000100"),
+        "output": Decimal("0.000000"),
+    },
     "meta/llama-3.2-11b-vision-instruct": {
         "input": Decimal("0.000100"),
         "output": Decimal("0.000100"),

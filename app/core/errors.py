@@ -56,12 +56,19 @@ class NotFoundError(TalentForgeError):
     """Resource was not found."""
 
     def __init__(self, resource: str, identifier: Any = None) -> None:
-        detail = f"{resource} not found"
+        cleaned = resource.strip()
+        if cleaned.lower().endswith(("not found", "not found.")):
+            base = cleaned.rstrip(".")
+            detail = base
+            user_msg = f"{base}."
+        else:
+            detail = f"{resource} not found"
+            user_msg = f"{resource} not found."
         if identifier:
             detail += f" (id={identifier})"
         super().__init__(
             message=detail,
-            user_message=f"{resource} not found.",
+            user_message=user_msg,
             status_code=status.HTTP_404_NOT_FOUND,
         )
 
@@ -404,7 +411,7 @@ class AIResponseError(AIProviderError):
 
 
 class AIDimensionMismatchError(AIResponseError):
-    """Vector dimension does not match 1024 pgvector schema."""
+    """Vector dimension does not match configured pgvector schema."""
 
     def __init__(
         self,

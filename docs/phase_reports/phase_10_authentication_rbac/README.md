@@ -29,6 +29,13 @@ Replace the mock/DemoUser framework with production token-based Authentication a
 
 ---
 
+## Future Follow-On Requirement — Owner-Only Module Availability Controls
+- **Status:** **PROPOSED / RECOMMENDED** *(NOT implemented or designed; no official Phase 11 invented.)*
+- **Hard Dependency:** Phase 10 Authentication & RBAC MUST establish secure server-side owner identity and authorization **before** owner-only module availability controls are implemented.
+- **Placement Decision:** Owner decides during Phase 10 planning whether to scope this as an explicit follow-on under Phase 10 or as a separately approved enhancement. See [PRD.md](../../../PRD.md) and [docs/14_ROADMAP.md](../../14_ROADMAP.md).
+
+---
+
 ## Phase Final Report
 Upon completion of Phase 10, a final summary report will be generated.
 - **Phase Report Link:** (Pending overall phase completion)

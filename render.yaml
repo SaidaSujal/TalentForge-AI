@@ -25,20 +25,20 @@ services:
       - key: AI_PROVIDER
         value: nvidia
       - key: AI_SMALL_MODEL
-        value: meta/llama-3.2-11b-vision-instruct
+        value: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning
       - key: AI_LARGE_MODEL
-        value: openai/gpt-oss-20b
+        value: nvidia/nemotron-3.5-lightning-30b-a3b
       - key: AI_ADVANCED_MODEL
-        value: nvidia/nemotron-3-super-120b-a12b
+        value: nvidia/nemotron-3.5-super-vl-120b-a12b
       - key: AI_EMBEDDING_MODEL
-        value: nvidia/nemotron-3-embed-1b
+        value: nvidia/nemotron-3.5-embed-1b
       - key: AI_EMBEDDING_DIMENSIONS
         value: "2048"
       - key: NVIDIA_SMALL_MODEL
-        value: meta/llama-3.2-11b-vision-instruct
+        value: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning
       - key: NVIDIA_LARGE_MODEL
-        value: openai/gpt-oss-20b
+        value: nvidia/nemotron-3.5-lightning-30b-a3b
       - key: NVIDIA_ADVANCED_MODEL
-        value: nvidia/nemotron-3-super-120b-a12b
+        value: nvidia/nemotron-3.5-super-vl-120b-a12b
       - key: NVIDIA_EMBEDDING_MODEL
-        value: nvidia/nemotron-3-embed-1b
+        value: nvidia/nemotron-3.5-embed-1b

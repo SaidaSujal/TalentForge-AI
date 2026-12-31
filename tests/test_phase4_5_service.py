@@ -1115,11 +1115,15 @@ class TestPolicyRAGHistoryAndCache:
 
         # Inspect database AICache record
         cache_repo = AICacheRepository(db_session, company.id)
+        corpus_version = await PolicyDocumentRepository(
+            db_session, company.id
+        ).get_corpus_version()
         cache_key = service._build_query_cache_key(
             company_id=company.id,
             task_type="policy_reasoning",
             model_id=model_router.get_model_for_task("policy_reasoning"),
             clean_query="what is the policy?",
+            corpus_version=corpus_version,
         )
         cached_entry = await cache_repo.get_active_cache(cache_key)
         assert cached_entry is not None

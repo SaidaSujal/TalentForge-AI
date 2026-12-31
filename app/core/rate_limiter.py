@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import logging
 
+from fastapi import Request
 from slowapi import Limiter
 from slowapi.util import get_remote_address
 
@@ -29,11 +30,24 @@ from app.core.config import settings
 
 logger = logging.getLogger(__name__)
 
+
+def get_tenant_user_or_ip_key(request: Request) -> str:
+    """
+    Composite rate-limit key combining server-resolved tenant/user context and source IP.
+    Never trusts client-supplied tenant headers. Falls back to demo context in V1.
+    """
+    ip = get_remote_address(request) or "unknown"
+    user_key = getattr(getattr(request, "state", None), "user_rate_key", None)
+    if user_key:
+        return f"{user_key}:{ip}"
+    return f"{settings.demo_company_id}:{settings.demo_user_id}:{ip}"
+
+
 # ─── Limiter Instance ─────────────────────────────────────────────────────────
 # key_func determines what uniquely identifies a "user" for rate limiting.
-# In V1 we key by IP address. Phase 10 can switch to JWT subject.
+# Combines server-side tenant/user context with IP; Phase 10 sets request.state.user_rate_key from JWT.
 limiter = Limiter(
-    key_func=get_remote_address,
+    key_func=get_tenant_user_or_ip_key,
     default_limits=[settings.rate_limit_public],
     headers_enabled=True,  # Adds X-RateLimit-* headers to responses
 )

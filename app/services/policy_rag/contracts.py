@@ -7,10 +7,13 @@ Provider-independent, immutable Pydantic v2 schemas for document parsing and val
 from __future__ import annotations
 
 import enum
+import math
 import uuid
 from typing import List, Optional
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from app.core.config import settings
 
 
 class SupportedDocumentType(str, enum.Enum):
@@ -376,7 +379,7 @@ class RetrievedContext(BaseModel):
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    query: str = Field(..., description="Normalized search query string")
+    query: str = Field(..., repr=False, description="Normalized search query string")
     chunks: List[RetrievedChunk] = Field(
         ..., description="Ordered list of accepted retrieved chunks"
     )
@@ -421,7 +424,11 @@ class PolicyChatRequest(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     query: str = Field(
-        ..., min_length=1, max_length=1000, description="User question string"
+        ...,
+        min_length=1,
+        max_length=1000,
+        repr=False,
+        description="User question string",
     )
     category: Optional[str] = Field(
         None, description="Optional document category filter"
@@ -430,8 +437,34 @@ class PolicyChatRequest(BaseModel):
         None, description="Optional specific policy document filter"
     )
     query_vector: Optional[List[float]] = Field(
-        None, description="Optional caller-supplied 1024-dim float embedding"
+        None,
+        description=(
+            "Optional caller-supplied float embedding matching configured "
+            "embedding dimensions (2048-dim)"
+        ),
     )
+
+    @field_validator("query_vector")
+    @classmethod
+    def _validate_query_vector(cls, v: Optional[List[float]]) -> Optional[List[float]]:
+        if v is None:
+            return None
+        expected_dim = getattr(settings, "ai_embedding_dimensions", 2048)
+        if len(v) != expected_dim:
+            raise ValueError(
+                f"query_vector must contain exactly {expected_dim} floats (got {len(v)})."
+            )
+        for idx, val in enumerate(v):
+            if (
+                not isinstance(val, (int, float))
+                or isinstance(val, bool)
+                or not math.isfinite(val)
+            ):
+                raise ValueError(
+                    f"query_vector must contain only finite floats (invalid element at index {idx})."
+                )
+        return [float(val) for val in v]
+
     bypass_cache: bool = Field(
         False, description="If True, bypasses cache and forces fresh execution"
     )

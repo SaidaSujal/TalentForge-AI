@@ -49,6 +49,7 @@ When authentication is added post-V1:
 - Role-Based Access Control (RBAC).
 - Admin routes require Admin role.
 - HR routes require HR/Admin role.
+- **Future Owner-Only Module Availability Controls (post-Phase 10):** Only the authenticated project owner may view or modify module availability switches. Ordinary users must not see the control page or discover disabled module status. Disabled modules must be enforced **server-side** on routes, API endpoints, and background jobs (hiding UI navigation is NOT security).
 
 ---
 

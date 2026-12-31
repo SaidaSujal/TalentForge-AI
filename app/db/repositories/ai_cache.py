@@ -114,6 +114,29 @@ class AICacheRepository(TenantRepository[AICache]):
             await self.db.flush()
             return result.rowcount
 
+    async def invalidate_task_cache(self, task_type: str) -> int:
+        """
+        Delete all cached responses for a given task_type within this tenant.
+        Used to prevent stale RAG answers after policy document upload or deletion.
+        """
+        if not task_type or not isinstance(task_type, str):
+            return 0
+        async with handle_db_errors():
+            stmt = delete(AICache).where(
+                AICache.company_id == self.company_id,
+                AICache.task_type == task_type,
+            )
+            result = await self.db.execute(stmt)
+            await self.db.flush()
+            for obj in list(self.db.identity_map.values()):
+                if (
+                    isinstance(obj, AICache)
+                    and obj.company_id == self.company_id
+                    and obj.task_type == task_type
+                ):
+                    self.db.expire(obj)
+            return int(result.rowcount or 0)
+
     async def update(self, record_id: uuid.UUID, obj_in: Dict[str, Any]) -> AICache:
         raise WriteProtectedError(
             "AICache records cannot be modified via update payload."

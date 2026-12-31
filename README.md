@@ -15,30 +15,32 @@ This application is designed as a modular monolith optimized for clean separatio
 
 ## 2. Current Completion Status
 
-The project has completed **Phase 1 (Project Foundation)**, **Phase 2 (Database & Multi-Tenant Foundation)**, **Phase 3 (AI Infrastructure)**, and **Phase 4 (RAG Infrastructure & Provider-Neutral Interface)**.
-- **Database Schema**: 17 tables mapped via SQLAlchemy 2.0 Declarative ORM models, with pgvector `halfvec(2048)` HNSW index at Alembic head revision `0008`.
-- **Tenant Isolation**: Database-level isolation using `company_id` columns, compound indexes, and dual-tenant pgvector query joins.
-- **AI Infrastructure**: Centralized `ModelRouter`, `AIEngine`, single-flight concurrency deduplication, token preprocessing, `PromptGuard` injection protection, `AICache`, structured output validation, and central backup chat fallback.
-- **Provider-Neutral Architecture**: Zero vendor lock-in; 4 distinct validated task-specific NVIDIA NIM model roles (`meta/llama-3.2-11b-vision-instruct`, `openai/gpt-oss-20b`, `nvidia/nemotron-3-super-120b-a12b`, `nvidia/nemotron-3-embed-1b`) and interchangeable OpenAI-compatible adapters with zero feature-code rewrites.
-- **Strict Vector Contract**: Enforces exact 2048-dimensional embeddings matching the pgvector schema contract at Alembic revision `0008`.
-- **RAG Infrastructure**: In-memory PDF/DOCX parsing, semantic sliding-window chunking, pgvector cosine similarity search, citation provenance engine, and grounded policy chatbot.
-- **Testing Coverage**: 100% passing test suite across all 4 phases (631 passed offline, all 4 release-gate validation matrix combinations verified).
+The project has completed **Phase 0 (Architecture & Planning)**, **Phase 1 (Project Foundation)**, **Phase 2 (Database & Multi-Tenant Foundation)**, **Phase 3 (AI Infrastructure)**, **Phase 4 (RAG Infrastructure & Provider-Neutral Interface)**, and **Phase 5 (Core HR Modules — all 8/8 modules: Subphases 5.1–5.8)**. Phases **6, 7, 9, and 10** remain **Pending / Deferred**. Offline QA scoped to Phases 1–5 was previously reported on `2026-12-18` (evidence gap: canonical `phase_8_*.md` report files are missing on disk; full-scope Phase 8 QA is recommended after Phases 6, 7, 10 & Module Controls).
+- **Database Schema**: `21` SQLAlchemy 2.0 ORM tables (`22` PostgreSQL tables including `alembic_version`) with pgvector `vector(2048)` / `halfvec(2048)` HNSW index (`ix_policy_chunks_embedding_hnsw`) at Alembic head revision `0008 (head)`.
+- **Tenant Isolation**: Database-level isolation using `company_id` columns, compound indexes, dual-tenant pgvector query joins, and server-side `get_current_user` (`DemoUser`) enforcement.
+- **AI Infrastructure**: Centralized `AIEngine`, `ModelRouter` (`TASK -> CAPABILITY -> ELIGIBLE MODEL`), single-flight concurrency deduplication, token preprocessing, `PromptGuard` injection protection, `AICache`, structured output validation, and opt-in backup chat fallback (`AI_ENABLE_BACKUP_CHAT_FALLBACK=false`).
+- **Provider-Neutral Architecture & Active Strictly-`nvidia/*` NIM Roles**: Zero direct vendor SDK imports in `app/`; four distinct `nvidia/*` task-specific roles configured centrally (`nvidia/nemotron-3-nano-omni-30b-a3b-reasoning` for `small`, `nvidia/nemotron-3.5-lightning-30b-a3b` for `large`, `nvidia/nemotron-3.5-super-vl-120b-a12b` for `advanced`, `nvidia/nemotron-3.5-embed-1b` for `embedding`), with zero Poolside, OpenAI, or other third-party fallbacks. Live verification status (`2026-12-27` / `2026-12-28`):
+  - **`LIVE PASS` (`2026-12-27`)**: `small` (`nvidia/nemotron-3-nano-omni-30b-a3b-reasoning` with `chat_template_kwargs={"enable_thinking": False}`), `large` (`nvidia/nemotron-3.5-lightning-30b-a3b`), and `advanced` (`nvidia/nemotron-3.5-super-vl-120b-a12b`) all passed live `AIEngine`/`ModelRouter` + `AICache` checks and `9/9` visible headed Chrome workflows (`0` console errors, `0` page errors).
+  - **`BLOCKED` for Hosted Inference (`2026-12-27`/`2026-12-28`)**: `nvidia/nemotron-3.5-embed-1b` (2048-dim) is **NOT officially retired/deprecated** — it is **`BLOCKED` for hosted inference**. The `2026-12-28` recovery check found zero available free hosted NVIDIA embedding endpoints and no approved free remote NVIDIA GPU host. Nemotron 3.5 Embed 1B/8B are downloadable, but their free hosted endpoints return NVCF `400 DEGRADED` -> fail-closed `503` with `0` retries. Policy RAG upload and chat fail closed while embedding is unavailable; self-hosted NIM container deployment is `NOT FEASIBLE` on Apple M2 macOS (requires Linux + NVIDIA CUDA GPU + Docker + NVIDIA Container Toolkit).
+  - **`NOT VERIFIED`**: Live end-to-end NVIDIA-embedded PDF/DOCX ingestion & live-embedded RAG query retrieval (blocked by unavailable hosted embedding endpoints), Cloud Render + Neon staging (Phase 9 Pending), and offline `pytest` / static gates (intentionally not re-run during the `2026-12-27` live campaign).
+- **Strict Vector Contract**: Enforces exact 2048-dimensional finite-float embeddings (`input_type="passage"` / `"query"`, explicit `dimensions=2048` forwarding) matching the pgvector schema contract at Alembic revision `0008 (head)` without truncation, padding, or incompatible space mixing.
+- **RAG Infrastructure**: In-memory PDF/DOCX parsing, semantic sliding-window chunking, pgvector cosine similarity search + quality-gated lexical RRF fallback, citation provenance engine, ingestion `PromptGuard` quarantine, and grounded policy chatbot (`/policy-chat`).
+- **Testing & QA**: Historical offline `pytest` suite (`AI_PROVIDER=mock`) + static gates (`2026-12-18`, not re-run on `2026-12-27`) + `65` OpenAPI operations + `9/9` visible headed Chrome live workflows verified (`2026-12-27`).
 
 ---
 
-## 3. Technology Stack
+## 3. Technology Stack (Dependency-Verified)
 
-- **Backend Framework**: FastAPI (Python 3.11+)
-- **Database**: Neon PostgreSQL (Relational) + pgvector (Vector search)
-- **Object Relational Mapper (ORM)**: SQLAlchemy 2.0 (declarative mapping)
-- **Database Migrations**: Alembic
-- **Validation**: Pydantic v2 (Request/Response schemas)
-- **AI Integrations**: Provider-Neutral Adapter (OpenAI-compatible, Groq, Together, Ollama; NVIDIA NIM optional)
-- **ML / Analytics**: Pandas, NumPy, Scikit-learn
-- **Security**: passlib + bcrypt (password hashing), Python-jose (JWT)
-- **Templating / UI**: Jinja2 + Tailwind CSS + Vanilla JavaScript (internal dashboard styling)
-- **Testing**: pytest (with anyio async backend)
-- **Formatting / Linting**: Black, Ruff, isort
+- **Backend Framework**: FastAPI (`0.139.0` installed; `>=0.115.5`), Uvicorn (`0.49.0`), Python 3.11+ (verified on Python 3.14)
+- **Database & Vector Search**: PostgreSQL (`Neon` deployment target; local `talentforge_test` dev/test) + `pgvector` (`0.3.2` / `halfvec(2048)` HNSW) via `psycopg[binary,pool]` (`3.3.4`)
+- **Object Relational Mapper (ORM) & Migrations**: SQLAlchemy 2.0 (`2.0.36`, declarative mapping) + Alembic (`1.18.5`, revision `0008 (head)`)
+- **Validation & Settings**: Pydantic v2 (`2.13.4`) + `pydantic-settings` (`2.14.2`) + `python-dotenv` (`1.0.1`)
+- **AI Gateway**: Native Provider-Neutral AI Engine (`AIEngine`, `ModelRouter`, `OpenAICompatibleAdapter` via `httpx==0.28.1` + `tenacity==9.0.0`) targeting NVIDIA NIM as the exclusive active inference provider (**zero** LangChain or direct vendor SDK imports in `app/`)
+- **ML / Analytics**: Pandas (`3.0.5`), NumPy (`2.5.1`), Scikit-learn (`1.9.0`)
+- **Document Parsing & PDF Exports**: `PyPDF2` (`3.0.1`), `python-docx` (`1.1.2`), `ReportLab` (`4.2.5`)
+- **Security & Rate Limiting**: `passlib` (`1.7.4`) + `bcrypt` (`4.0.1`), `SlowAPI` (`0.1.10`), `python-jose` (Phase 10 JWT deferred)
+- **Templating / UI**: Jinja2 (`3.1.4`) + Tailwind CSS (CDN in V1 dev/demo) + Vanilla JavaScript + Fetch API
+- **Testing & Quality**: `pytest` (`8.4.2`), `pytest-asyncio` (`1.4.0`), `pytest-httpx` (`0.35.0`), `ruff` (`0.15.20`), `black` (`26.5.1`), `isort` (`8.0.1`)
 
 ---
 
@@ -68,41 +70,66 @@ Routes (HTTP) ──> Schemas (Pydantic) ──> Services (Business Logic)
 ## 5. Project Structure
 
 ```text
-TalentForge-AI/
+TalentForge AI/
 ├── app/
-│   ├── main.py                # FastAPI entrypoint
+│   ├── main.py                      # FastAPI entrypoint, SecurityHeadersMiddleware, SlowAPI 429 handler
 │   ├── core/
-│   │   ├── config.py          # Pydantic Settings management
-│   │   ├── security.py        # Password hashing & security headers
-│   │   ├── rate_limiter.py    # Request limits middleware
-│   │   ├── logging_config.py  # Structured JSON logging
-│   │   └── errors.py          # Custom exceptions & handlers
+│   │   ├── config.py                # Pydantic Settings management (canonical AI_* + legacy NVIDIA_*)
+│   │   ├── errors.py                # Normalized exception hierarchy + safe ErrorResponse handlers
+│   │   ├── logging_config.py        # Structured JSON logging with secret/PII redaction
+│   │   ├── rate_limiter.py          # SlowAPI per-tier limits (public 20/m, ai 10/m, auth 5/m)
+│   │   └── security.py              # Password hashing, CSP/security headers, DemoUser dependency
 │   ├── db/
-│   │   ├── base.py            # SQLAlchemy base class
-│   │   ├── session.py         # Sessionmaker & connections
-│   │   ├── models.py          # Alembic metadata registry
-│   │   ├── models/            # Package containing ORM modular models
-│   │   └── repositories/      # Repository layer implementation
-│   ├── schemas/               # Input/Output validation schemas
-│   ├── services/              # Business logic modules (Resume screening, RAG, JD, etc.)
-│   ├── routes/                # FastAPI router endpoints
-│   ├── templates/             # Jinja2 HTML templates
-│   └── static/                # Compiled CSS, JS, and images
-├── alembic/                   # Schema migrations package
-├── docs/                      # Technical specifications and reports
-│   └── phase_reports/         # Completed subphase reports
-├── tests/                     # Unit and integration test suite
+│   │   ├── base.py                  # SQLAlchemy declarative Base
+│   │   ├── models.py                # Alembic metadata registry
+│   │   ├── session.py               # Async engine, sessionmaker & get_db dependency
+│   │   ├── models/                  # 21 modular ORM models (companies, users, employees, candidates, resumes, job_descriptions, policy_documents, policy_chunks, onboarding_*, performance_reviews, attrition_*, retention_strategies, learning_plans, training_records, interview_kits, ai_cache, ai_history, audit_logs, export_jobs, app_settings)
+│   │   └── repositories/            # 16 repository modules (BaseRepository, TenantRepository, domain repos)
+│   ├── schemas/                     # 11 Pydantic v2 request/response DTO modules
+│   ├── services/
+│   │   ├── ai/                      # AIEngine, ModelRouter, registry, pricing, contracts, errors, cache, single_flight, adapters/, preprocessing/, prompts/, validation/
+│   │   ├── attrition/               # Risk scorer & retention strategy service
+│   │   ├── dashboard/               # Reserved for Phase 6
+│   │   ├── exports/                 # Reserved for Phase 7
+│   │   ├── interview_kit/           # Builder, ReportLab PDF export & service
+│   │   ├── jd_generator/            # Job description generation service
+│   │   ├── learning/                # Skill-gap analyzer & learning service
+│   │   ├── onboarding/              # Onboarding plan, ReportLab PDF export & service
+│   │   ├── performance/             # Performance review service
+│   │   ├── policy_rag/              # Parser, chunker, citation, retrieval, reembedding & RAG service
+│   │   └── resume_screening/        # Extractor, local scorer & screening service
+│   ├── routes/                      # 11 routers (health, employees, candidates, policy_rag, jobs, onboarding, performance, attrition, training, interviews, pages)
+│   ├── templates/                   # 10 Jinja2 HTML templates + partials/ (base, sidebar, header, 8 HR modules)
+│   └── static/
+│       ├── assets/
+│       ├── css/
+│       └── js/                      # api_client.js + 8 module JS controllers
+├── alembic/
+│   ├── env.py
+│   └── versions/                    # Revisions 0001 through 0008 (head)
+├── docs/                            # 00–19 specs, ENGINEERING_EXECUTION_STANDARD.md, phase_reports/, testing_reports/
+├── tests/                           # Offline unit, integration, security, RAG, load & remediation suites
 ├── scripts/
-│   ├── seed_demo_data.py      # Idempotent demo seeder
-│   └── validate_env.py        # Settings validation script
-├── uploads/                   # Temporary file uploads (.gitkeep)
-├── exports/                   # Exported CSV, Excel, PDF (.gitkeep)
-├── .env.example               # Placeholder values for environment variables
-├── .gitignore                 # Excludes .env, caches, and build artifacts
-├── requirements.txt           # Python packages manifest
-├── render.yaml                # Infrastructure configuration for Render
-├── PROJECT.md                 # Index of directories and files
-└── README.md                  # This file
+│   ├── reembed_policy_chunks.py     # Tenant-scoped 2048-dim re-embedding CLI
+│   ├── seed_demo_data.py            # Idempotent demo seeder
+│   ├── validate_env.py              # Settings validation script
+│   ├── validate_live_nvidia_cache.py
+│   ├── validate_live_nvidia_nim.py
+│   ├── validate_live_nvidia_p3.py
+│   ├── validate_live_phase4_rag.py
+│   ├── validate_live_release_gate.py
+│   └── validate_phase3_ai.py        # Offline Phase 3 AI diagnostic CLI
+├── uploads/                         # Temporary file uploads (.gitkeep)
+├── exports/                         # Generated export files (.gitkeep)
+├── .env.example                     # Placeholder values for environment variables
+├── .gitignore                       # Excludes .env, caches, and build artifacts
+├── pytest.ini
+├── render.yaml                      # Render Web Service Blueprint (Phase 9 Pending validation)
+├── requirements.txt                 # Python packages manifest
+├── AGENT.md                         # Single source of truth for AI agents
+├── PRD.md                           # Product requirements document
+├── PROJECT.md                       # Project status and documentation index
+└── README.md                        # This file
 ```
 
 ---
@@ -152,21 +179,23 @@ SECRET_KEY=change-me-to-a-random-64-char-string
 # Connection string (sslmode=require is mandatory for Neon)
 DATABASE_URL=postgresql+psycopg://USER:PASSWORD@HOST/DBNAME?sslmode=require
 
-# ── NVIDIA NIM (or other Model Provider) ──────────────────────────────────────
-NVIDIA_API_KEY=nvapi-your-key-here
-NVIDIA_BASE_URL=https://integrate.api.nvidia.com/v1
+# ── AI Provider & Model Routing (Canonical Settings) ──────────────────────────
+AI_PROVIDER=mock
+AI_BASE_URL=https://integrate.api.nvidia.com/v1
+AI_API_KEY=nvapi-your-key-here
 
-# Model identifiers
-NVIDIA_SMALL_MODEL=openai/gpt-oss-20b
-NVIDIA_LARGE_MODEL=openai/gpt-oss-20b
-NVIDIA_ADVANCED_MODEL=openai/gpt-oss-20b
-NVIDIA_EMBEDDING_MODEL=baai/bge-large-en-v1.5
+# Model identifiers (strictly nvidia/* defaults resolved centrally via app/core/config.py)
+AI_SMALL_MODEL=nvidia/nemotron-3-nano-omni-30b-a3b-reasoning
+AI_LARGE_MODEL=nvidia/nemotron-3.5-lightning-30b-a3b
+AI_ADVANCED_MODEL=nvidia/nemotron-3.5-super-vl-120b-a12b
+AI_EMBEDDING_DIMENSIONS=2048
+AI_EMBEDDING_MODEL=nvidia/nemotron-3.5-embed-1b
 
 # AI Client Configuration (provider-agnostic)
-AI_TIMEOUT_SECONDS=30
-AI_MAX_RETRIES=3
+AI_TIMEOUT_SECONDS=15
+AI_MAX_RETRIES=0
 AI_MAX_TOKENS_SMALL=1024
-AI_MAX_TOKENS_LARGE=2048
+AI_MAX_TOKENS_LARGE=4096
 AI_MAX_TOKENS_ADVANCED=4096
 
 # ── CORS ──────────────────────────────────────────────────────────────────────
@@ -263,34 +292,41 @@ Apply and verify style guidelines across Python files:
 
 ---
 
-## 10. Deployment Target
+## 10. Deployment Target (Phase 9 Pending — Not Yet Deployed)
 
-The platform is designed to be deployed to:
-- **FastAPI Backend**: Render Web Service
-- **Database Layer**: Neon PostgreSQL (with connection pooling limits configured in `app/db/session.py` to prevent free tier overload)
-- **Vector Search**: Neon pgvector extension
+The owner-selected deployment target is:
+- **FastAPI Backend**: Render Web Service (`render.yaml`) — **not yet deployed** *(Vercel was previously considered and revoked)*
+- **Database Layer**: Neon PostgreSQL (`app/db/session.py` async pooling: `pool_size=5`, `max_overflow=10`, `pool_pre_ping=True`, `pool_recycle=1800`)
+- **Vector Search**: Neon `pgvector` extension (`vector(2048)` + `halfvec(2048)` HNSW index, Alembic `0008 (head)`)
+
+See [docs/11_DEPLOYMENT.md](docs/11_DEPLOYMENT.md) for official Render/Neon documentation links and Phase 9 operational considerations.
 
 ---
 
-## 11. Roadmap
+## 11. Roadmap (Official Phase Numbers Preserved)
 
 - [x] **Phase 0** — Architecture & Planning
 - [x] **Phase 1** — Project Foundation (FastAPI skeleton, Database configuration)
 - [x] **Phase 2** — Database & Multi-Tenant Foundation (Models, Repositories, Seeder)
 - [x] **Phase 3** — AI Infrastructure (Model Routing, Cache System, Pricing Registry)
 - [x] **Phase 4** — RAG Infrastructure & Provider-Neutral Inference Interface (PDF parsing, Chunks indexing, Policy Chatbot, Generic Adapter, Single-Flight Concurrency)
-- [ ] **Phase 5** — Core HR Modules (Resume Screening, Job Description Generator, Onboarding, etc.)
+- [x] **Phase 5** — Core HR Modules (**8/8 Complete** — Subphases 5.1–5.8: Resume Screening, Policy Chat UI, JD Generator, Onboarding, Performance, Attrition, Learning, Interview Kits)
 - [ ] **Phase 6** — Dashboard & Analytics (KPI counters, Chart.js integrations)
 - [ ] **Phase 7** — Reports & Export System (Excel, PDF, CSV formatting)
-- [ ] **Phase 8** — Testing & QA
-- [ ] **Phase 9** — Cloud Deployment
-- [ ] **Phase 10** — Authentication & RBAC Post-V1 (Deferred JWT)
+- [ ] **Phase 8** — Testing & QA (Full-scope QA recommended after Phases 6, 7, 10 & Module Controls; prior Phases 1–5 offline QA reported `2026-12-18`, canonical `phase_8_*.md` reports missing on disk)
+- [ ] **Phase 9** — Deployment (Render + Neon — *Vercel previously considered and revoked*)
+- [ ] **Phase 10** — Authentication & RBAC Post-V1 (Deferred JWT; prerequisite for future Owner-Only Module Availability Controls)
+
+> **Recommended Execution Order:** Doc Sync → Owner GitHub Push → Phase 6 → Phase 7 → Phase 10 → Owner-Only Module Availability Controls → Phase 8 (Full QA) → Phase 9 (Render + Neon). See [docs/14_ROADMAP.md](docs/14_ROADMAP.md).
 
 ---
 
 ## 12. Current Limitations & Provider Configuration
 
-- **Authentication**: JWT token verification and RBAC routes are deferred until Phase 10. The system uses a mock `DemoUser` context injected via FastAPI dependencies.
-- **Provider-Neutral Interface**: The system does not depend on NVIDIA hosted inference. Any OpenAI-compatible provider (OpenAI, Groq, Together, OpenRouter, Ollama) can be enabled by setting `AI_PROVIDER`, `AI_BASE_URL`, and `AI_API_KEY` in `.env`.
-- **Offline Reliability**: Offline testing (`AI_PROVIDER=mock`) is 100% verified (580 tests passing). The single prerequisite for live external calls is providing valid API credentials for any chosen OpenAI-compatible provider.
-- **Frontend Pages**: Dashboard and module screens are templates only, pending backend service integration in subsequent roadmap phases.
+- **Authentication**: JWT token verification and RBAC routes are deferred until Phase 10. The system uses a `DemoUser` context injected via FastAPI `get_current_user` with server-side `company_id` scoping across all repositories.
+- **Provider Configuration**: NVIDIA NIM is the exclusive active inference provider (`AI_PROVIDER=openai_compatible` or `nvidia`) routed behind provider-neutral adapters (`allowed_providers = {"mock", "nvidia", "openai_compatible"}`), with `AI_PROVIDER=mock` used for offline testing.
+- **External NVIDIA Embedding Blocker & Local NIM Feasibility (`2026-12-27`/`2026-12-28`)**:
+  - `LIVE PASS`: `small` (`nvidia/nemotron-3-nano-omni-30b-a3b-reasoning`), `large` (`nvidia/nemotron-3.5-lightning-30b-a3b`), and `advanced` (`nvidia/nemotron-3.5-super-vl-120b-a12b`) pass live `AIEngine`/`ModelRouter` + `AICache` + `9/9` visible headed Chrome verification against `talentforge_test`.
+  - `BLOCKED` for Hosted Inference (NOT Officially Deprecated): `nvidia/nemotron-3.5-embed-1b` (2048-dim, Alembic `0008 (head)`) is blocked because zero free hosted NVIDIA embedding endpoints are currently available and no approved free remote NVIDIA GPU host exists. Nemotron 3.5 Embed 1B/8B are downloadable, while hosted endpoints return NVCF `400 DEGRADED` -> fail-closed `503` with `0` retries. Policy RAG upload and chat fail closed (`503 AIModelUnavailableError`, `0` retries, `0` partial chunks) while embedding is unavailable; self-hosted NIM container deployment is `NOT FEASIBLE` on Apple M2 macOS.
+  - `NOT VERIFIED`: Live NVIDIA-embedded RAG ingestion/query retrieval, Cloud Render + Neon staging (Phase 9 Pending), and offline `pytest` / static gates (not executed during the `2026-12-27` live campaign).
+- **Deferred Phases**: Phase 6 (Dashboard & Analytics), Phase 7 (Reports & Export System), Phase 9 (Render + Neon Deployment), Phase 10 (JWT/RBAC), and future Owner-Only Module Availability Controls (post-Phase 10) are not yet implemented.

@@ -26,7 +26,7 @@ from __future__ import annotations
 
 import logging
 
-from fastapi import APIRouter, Request, Response
+from fastapi import APIRouter, Request, Response, status
 
 from app.core.config import settings
 from app.core.rate_limiter import limiter, public_limit
@@ -73,6 +73,7 @@ async def health_check(request: Request, response: Response) -> HealthResponse:
     db_status = "connected" if db_ok else "unavailable"
 
     if not db_ok:
+        response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
         logger.warning("Health check: database unavailable")
     else:
         logger.info("Health check: OK")

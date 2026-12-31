@@ -13,7 +13,7 @@ Execution Mode: PLANNING ONLY (Zero Code, Zero Migrations, Zero Tests)
 Authoritative Governance: docs/ENGINEERING_EXECUTION_STANDARD.md
 Artifact Generated: Transient Downloadable Subphase Implementation Plan (.md Conversation Artifact)
 Workspace Footprint: ZERO Workspace Files Created / ZERO Repository Mutations
-Master Plan Policy: UNTOUCHED During Planning (Concise Update Post-Execution Only)
+Master Plan Policy: Stage A Bootstrap Required Before Subphase <P>.1; UNTOUCHED During Stage B Subphase Planning
 Chat Output Policy: CONCISE STATUS ONLY (No In-Chat Blueprint Dumps)
 ```
 
@@ -21,9 +21,10 @@ Chat Output Policy: CONCISE STATUS ONLY (No In-Chat Blueprint Dumps)
 
 ## 1. Overview & Purpose
 
-This skill defines the authoritative planning workflow for any Phase or Subphase across **TalentForge AI** (Phases 0 through 10+). It serves as **Prompt 1 of the Authoritative Two-Prompt Human Lifecycle**.
+This skill defines the authoritative planning workflow for any Phase or Subphase across **TalentForge AI** (Phases 0 through 10+). It enforces **Stage A (Permanent Phase Master Plan Bootstrap)** before **Stage B (Individual Subphase Planning — Prompt 1 of the Two-Prompt Subphase Lifecycle)**:
 
-The objective is to produce a **complete, exhaustive, implementation-ready engineering blueprint** generated exclusively as a **transient, downloadable `.md` conversation artifact** in the Antigravity UI (`<appDataDir>/brain/<conversation-id>/implementation_plan.md`), while keeping the workspace repository completely clean (zero workspace files created), leaving the permanent master phase implementation plan untouched during planning, and outputting a strictly concise status response in chat. Owner review and approval of this transient blueprint unlocks autonomous execution in Prompt 2 (`/talentforge-subphase`).
+- **Stage A (Phase Bootstrap — Once per Phase):** Before planning Subphase `<P>.1`, ensure `docs/phase_reports/phase_<P>_<NAME>/PHASE_<P>_IMPLEMENTATION_PLAN.md` (Artifact 1) exists as the concise permanent architectural contract for the entire Phase.
+- **Stage B (Individual Subphase Planning — Prompt 1):** Plan one subphase at a time as a **transient, downloadable `.md` conversation artifact** (`<appDataDir>/brain/<conversation-id>/implementation_plan.md`), while keeping the workspace repository clean (zero subphase workspace files created), leaving the existing `PHASE_<P>_IMPLEMENTATION_PLAN.md` untouched during individual subphase planning, and outputting a concise status response in chat. Owner review and approval of `implementation_plan.md` unlocks **Stage C (`/talentforge-subphase`)**.
 
 ---
 
@@ -35,19 +36,22 @@ The TalentForge AI engineering workflow strictly distinguishes between four dist
 ┌────────────────────────────────────────────────────────────────────────────────────────┐
 │ ARTIFACT 1: PERMANENT MASTER PHASE PLAN (PHASE_<P>_IMPLEMENTATION_PLAN.md)              │
 │ - Location: docs/phase_reports/phase_<P>_<NAME>/PHASE_<P>_IMPLEMENTATION_PLAN.md       │
+│ - Stage A Bootstrap: Created ONCE per Phase BEFORE individual Subphase <P>.1 planning. │
 │ - Purpose: Concise permanent architectural contract for the entire Phase.              │
-│ - Planning Policy: UNTOUCHED during planning. No detailed subphase blueprints added.   │
-│ - Post-Execution Budget: Maximum 100 NEW NON-BLANK LINES for the completed subphase.   │
+│ - Stage B Policy: UNTOUCHED during individual subphase planning.                       │
+│ - Stage C Budget: Maximum 100 NEW NON-BLANK LINES for the completed subphase.          │
 │ - PROHIBITED: Walkthroughs, full code, SQL, test matrices, transcripts.                │
 └────────────────────────────────────────────────────────────────────────────────────────┘
                                            │
                                            ▼
 ┌────────────────────────────────────────────────────────────────────────────────────────┐
 │ ARTIFACT 2: TRANSIENT DOWNLOADABLE SUBPHASE IMPLEMENTATION PLAN (implementation_plan)  │
-│ - Location: Conversation / UI Artifact Attachment ONLY (<appDataDir>/brain/.../plan)  │
+│ - Primary Artifact: Conversation / UI Attachment (<appDataDir>/brain/.../plan)         │
+│ - Preferred Export Destination: /Users/sujal/Downloads/ (Manual Owner UI Save)         │
+│ - Existing Fallback: /Users/sujal/Downloads/TalentForge-Artifacts/ (Zero Script Copy)  │
 │ - Purpose: Exhaustive implementation-ready engineering blueprint (74 points / 18 sec)  │
 │ - Persistence: MUST NOT exist in workspace/repository (.antigravity/, .agents/, docs/) │
-│ - Downloadable: Available in Antigravity UI for project owner review and approval.     │
+│ - Downloadable: Exportable on-demand via Auxiliary Pane Three-Dots menu (⋮ -> Export)  │
 └────────────────────────────────────────────────────────────────────────────────────────┘
                                            │
                                            ▼
@@ -62,10 +66,12 @@ The TalentForge AI engineering workflow strictly distinguishes between four dist
                                            ▼
 ┌────────────────────────────────────────────────────────────────────────────────────────┐
 │ ARTIFACT 4: TRANSIENT DOWNLOADABLE FINAL WALKTHROUGH (walkthrough.md)                  │
-│ - Location: Conversation / UI Artifact Attachment ONLY (<appDataDir>/brain/.../walk)   │
+│ - Primary Artifact: Conversation / UI Attachment (<appDataDir>/brain/.../walk)         │
+│ - Preferred Export Destination: /Users/sujal/Downloads/ (Manual Owner UI Save)         │
+│ - Existing Fallback: /Users/sujal/Downloads/TalentForge-Artifacts/ (Zero Script Copy)  │
 │ - Purpose: Complete 45-point evidence-based final implementation walkthrough.          │
 │ - Persistence: MUST NOT exist in workspace/repository (.antigravity/, .agents/, docs/) │
-│ - Downloadable: Available in Antigravity UI for project owner inspection.              │
+│ - Downloadable: Exportable on-demand via Auxiliary Pane Three-Dots menu (⋮ -> Export)  │
 └────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -74,7 +80,7 @@ The TalentForge AI engineering workflow strictly distinguishes between four dist
   - DO NOT create individual subphase plan files in `docs/phase_reports/` (`implementation_plan_phase_<P>_<S>.md`).
   - DO NOT create permanent walkthrough files in `docs/phase_reports/` (`walkthrough_phase_<P>_<S>.md`).
   - DO NOT create premature subphase completion reports before implementation.
-  - DO NOT modify the Phase master plan during planning.
+  - DO NOT modify an existing Phase master plan during Stage B individual subphase planning (only bootstrap `PHASE_<P>_IMPLEMENTATION_PLAN.md` in Stage A before `<P>.1` if it does not yet exist).
 
 ---
 
@@ -93,10 +99,11 @@ Before creating the transient implementation plan, the agent MUST dynamically en
 
 ---
 
-## 4. Sequential Planning Workflow
+## 4. Sequential Planning Workflow & Automatic Command Integration
 
 ```text
 RECURSIVELY READ ALL GOVERNANCE, DOCS, SOURCE, MODELS & TESTS
+  (Gravitas Policy Record + Conditional Read-Only /swarm or DeepInvestigator Recon)
                              │
                              ▼
               VERIFY ENVIRONMENT BASELINE
@@ -105,6 +112,7 @@ RECURSIVELY READ ALL GOVERNANCE, DOCS, SOURCE, MODELS & TESTS
                              ▼
              RECONCILE ARCHITECTURAL ASSUMPTIONS
        (CURRENT STATE -> REQUIRED STATE -> CHANGE -> REASON)
+         (Conditional /plan & /boost Architecture Risk Check)
                              │
                              ▼
       CREATE TRANSIENT DOWNLOADABLE IMPLEMENTATION PLAN
@@ -120,8 +128,16 @@ RECURSIVELY READ ALL GOVERNANCE, DOCS, SOURCE, MODELS & TESTS
                              │
                              ▼
         EMIT CONCISE STATUS CHAT RESPONSE & STOP
-     (NO BLUEPRINT IN CHAT — WAIT FOR USER APPROVAL)
+     (ATTACH ARTIFACT CARD & GUIDE OWNER TO MANUAL EXPORT)
 ```
+
+### 4.1 Automatic Antigravity Capability Usage During Planning
+During Prompt 1 (`/talentforge-phase-plan`), the Lead Coordinator automatically applies supported Antigravity capabilities when warranted—without requiring the owner to name them:
+- **`/gravitas`:** Always active for grounded read-first reconnaissance, planning-policy depth calibration, and zero unverified claims.
+- **`/swarm` / `/boost` (`DeepInvestigator`):** Invoked read-only when cross-module blast radius or unfamiliar subsystems justify parallel codebase/dependency reconnaissance.
+- **`/plan`:** Used internally to structure multi-file dependency ordering without introducing extra human approval prompts.
+- **`/generative_ui`:** Used optionally only if an interactive visual diagram materially clarifies complex architecture; never replaces `implementation_plan.md`.
+- **`/browser`:** Not used for planning unless live UI reference inspection is explicitly required; never forced onto backend-only plans.
 
 ---
 
@@ -215,35 +231,63 @@ The transient implementation plan generated as a conversation artifact (`impleme
 8. **RAG Engineering (Where Applicable):** Ingestion to retrieval data pipeline, chunk provenance, thresholding, top-k bounding, context size control.
 9. **AI/API Cost Protection:** AI call permission declaration (`YES/NO`), 0 LLM calls in repo/persistence layers, local heuristics first, embedding reuse, token protection.
 10. **Security Threat Model:** Threat analysis table (`THREAT -> ATTACK PATH -> CONTROL -> LOCATION -> TEST`).
-11. **Test Implementation Blueprint:** Comprehensive test matrix covering happy paths, boundaries, negatives, tenant isolation, soft deletion, error handling.
-12. **Regression Plan:** Targeted -> current phase -> dynamically resolved previous phases -> full project -> static gates -> Alembic check.
-13. **Eight Senior Audits:** Concrete PASS/FAIL criteria for Architecture, Code, Security, Performance, SOLID, Maintainability, Multi-Tenant, Provider Independence.
+11. **Test Implementation Blueprint:** Comprehensive deep-testing matrix covering happy paths, boundaries, negatives, PostgreSQL ORM/constraints/Alembic, FastAPI `TestClient`/`AsyncClient` & rate limits, tenant isolation + cross-tenant negative cases, mocked AI routing/404-410/cache/single-flight, RAG chunking/provenance/2048-dim, prompt injection/privacy, and conditional local `/browser` verification (synthetic data only), plus explicit testing capability boundaries.
+12. **Regression Plan:** Targeted $\rightarrow$ current phase $\rightarrow$ dynamically resolved previous phases $\rightarrow$ full project $\rightarrow$ 4 static gates (`ruff`, `black`, `isort`, `compileall`) $\rightarrow$ Alembic check.
+13. **Eight Senior Audits & 8-Role Assignment Plan:** Concrete PASS/FAIL criteria for Architecture, Code, Security, Performance, SOLID, Maintainability, Multi-Tenant, Provider Independence, plus bounded 8-role responsibilities and Single-Writer serialization plan for Prompt 2.
 14. **Documentation Update Plan:** Exact list of affected canonical documentation files.
 15. **Master Plan Synchronization Plan:** Exact concise update ($\le 100$ new non-blank lines).
 16. **Permanent Completion Report Plan:** Canonical report path and required evidence categories.
-17. **Failure/Loop Behavior:** Autonomous loop reopening rule (`FAIL -> ROOT CAUSE -> FIX -> RETEST -> REGRESS -> AUDIT -> CONTINUE`).
+17. **Failure/Loop Behavior:** Bounded autonomous loop reopening rule (`FAIL -> ROOT CAUSE -> MINIMAL FIX -> RETEST -> REQUIRED REGRESSION -> AUDIT -> CONTINUE`, capped at **3 distinct cycles** per failing gate with **0 byte-identical retries**; stop on external blockers).
 18. **Future Subphase Boundary:** Explicit protection against future subphase feature creep.
 
 ---
 
-## 6. Blueprint Self-Validation Gate
+## 6. Native Artifact UI Export & Manual Download Procedure
 
-Before completing planning, the agent MUST inspect the generated artifact `implementation_plan.md`. Planning **FAILS** if:
+Artifact 2 (`implementation_plan.md`) is generated exclusively as a **Native Antigravity Conversation Artifact** (`<appDataDir>/brain/<conversation-id>/implementation_plan.md`) with `ArtifactMetadata` (`UserFacing: true`, `RequestFeedback: true`). It is presented in the Antigravity conversation UI for review and owner-controlled export:
+
+1. **Primary Native Export (Manual Save Dialog):**
+   - Click the **Artifact Card** in the conversation stream to focus it in the right-side **Auxiliary Pane** (`artifactView`).
+   - In the Auxiliary Pane header, click the **Three-Dots Menu (`⋮`)** (`more_vert`).
+   - Select **"Export Artifact"** (`download`).
+   - The native macOS Save Dialog (`NSSavePanel`) opens, pre-populated with `implementation_plan.md`.
+   - The owner manually selects `/Users/sujal/Downloads/` (or any preferred local folder) and clicks **Save**.
+   - Electron copies the source file and displays a confirmation notification: `Artifact exported to <path>`.
+
+2. **Verified Fallback Directory:**
+   - If the native UI file dialog is blocked by OS permissions, the existing folder `/Users/sujal/Downloads/TalentForge-Artifacts/` is designated as the supported local directory without creating new folders.
+
+3. **Instant Clipboard Fallback:**
+   - The owner may select **"Copy"** (`content_copy`) from the exact same Three-Dots menu (`⋮`) to copy the complete raw Markdown text directly to the system clipboard.
+
+4. **Strict Scripting Prohibitions:**
+   - **NEVER** run `cp`, `mv`, `rsync`, Python copying scripts, or shell commands to copy files to Downloads automatically.
+   - **NEVER** create directories in `Downloads` or elsewhere via shell scripts.
+   - **NEVER** save transient plans inside the TalentForge workspace or git repository (`.antigravity/`, `.agents/`, `docs/`, etc.).
+   - **NEVER** present an internal Brain storage path as the owner's downloaded file.
+   - **NEVER** claim a download succeeded until the owner has actually completed the export.
+
+---
+
+## 7. Blueprint Self-Validation Gate
+
+Before completing planning, the agent MUST inspect the generated artifact `implementation_plan.md` in the conversation artifact directory. Planning **FAILS** if:
 
 1. Any of the 18 mandatory sections or 74 detailed dimensions is missing or incomplete.
 2. Any affected file lacks the mandatory 33-field walkthrough.
 3. Any method lacks exact Python signatures or type annotations.
 4. Generic statements exist (e.g. "implement repository", "add tests", "ensure tenant isolation").
-5. Any workspace file was created in the repository (e.g. under `.antigravity/`, `.agents/`, or `docs/`).
-6. The master plan was modified during planning.
-7. The detailed blueprint was dumped as raw text into chat prose.
-8. Any application code, unit tests, or migrations were created.
+5. The artifact `implementation_plan.md` was not registered with proper `ArtifactMetadata` (`UserFacing: true`, `RequestFeedback: true`).
+6. Any workspace subphase plan/walkthrough file was created in the repository (e.g. under `.antigravity/`, `.agents/`, or `docs/`).
+7. An existing Phase master plan was modified during Stage B individual subphase planning (Stage A bootstrap of a missing `PHASE_<P>_IMPLEMENTATION_PLAN.md` is permitted only when explicitly performing Phase-level bootstrap).
+8. The detailed blueprint was dumped as raw text into chat prose.
+9. Any application code, unit tests, or migrations were created.
 
 If any deficiency is detected, the agent **MUST NOT STOP**; it must complete the missing engineering detail in the artifact first.
 
 ---
 
-## 7. Chat Output Policy (Concise Status Only)
+## 8. Chat Output Policy (Concise Status Only)
 
 The Antigravity chat response for `/talentforge-phase-plan` MUST NOT output the detailed engineering blueprint as chat prose. It must output ONLY a concise status report:
 
@@ -252,19 +296,25 @@ The Antigravity chat response for `/talentforge-phase-plan` MUST NOT output the 
 
 - **Status:** PLANNING COMPLETE — AWAITING PROJECT OWNER APPROVAL
 - **Downloadable Implementation Plan:** Transient `.md` artifact attached in conversation UI (`implementation_plan.md`)
+- **Preferred Local Destination:** `/Users/sujal/Downloads/` (Manual UI Export via Three-Dots `⋮` -> Export Artifact)
+- **Verified Fallback Directory:** `/Users/sujal/Downloads/TalentForge-Artifacts/` (or Clipboard Copy)
 - **Workspace State:** Zero workspace files created / Clean repository
 - **Master Phase Plan:** Untouched during planning (reconciled post-execution within <= 100 lines budget)
 - **Baseline Test Suite:** <N> Passed (100%)
 - **Alembic Head:** <head_rev> (Zero migrations created)
 - **Application Code / Tests:** Zero code, zero tests, zero migrations implemented.
 
-Please review the complete downloadable engineering blueprint in the attached artifact.
+### How to Manually Export to /Users/sujal/Downloads/:
+1. Click the **Artifact Card** above to open it in the right-side **Auxiliary Pane**.
+2. Click the **Three-Dots Menu (`⋮`)** in the top-right header and select **"Export Artifact"**.
+3. In the native macOS Save Dialog, select `/Users/sujal/Downloads/` and click **Save**.
+
 Approve when ready to begin autonomous execution via `/talentforge-subphase`.
 ```
 
 ---
 
-## 8. Planning Stop Condition
+## 9. Planning Stop Condition
 
 After writing and self-validating the transient implementation plan artifact, verifying zero workspace mutations, and outputting the concise chat status:
 
@@ -274,3 +324,4 @@ After writing and self-validating the transient implementation plan artifact, ve
 4. Do NOT create migrations.
 5. Do NOT begin future subphases.
 6. Wait for explicit project-owner approval before starting execution with `/talentforge-subphase`.
+

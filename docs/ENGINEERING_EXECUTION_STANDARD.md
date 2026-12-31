@@ -3,7 +3,7 @@
 
 ```text
 Document ID: DOC-ENG-STD-001
-Version: 14.0.0 (Unified Authoritative Execution Standard — Four-Artifact Model & 2-Prompt Human Lifecycle)
+Version: 14.1.0 (Unified Authoritative Execution Standard — Four-Artifact Model, Stage A Phase Master Plan Bootstrap & 2-Prompt Subphase Lifecycle)
 Status: PERMANENT AUTHORITATIVE GOVERNANCE STANDARD (Single Source of Truth)
 Scope: Repository-Wide (All Phases & Subphases: Phases 0 through 10+)
 Enforcement: Mandatory for every AI agent and developer working on TalentForge AI
@@ -80,18 +80,18 @@ Before taking any modifying action, the environment baseline MUST be verified:
 
 1. **Zero Direct Provider SDK Coupling in Feature Modules:** Services, parsers, chunkers, repositories, and routes must NEVER import provider-specific SDKs (e.g. `google.generativeai`, `openai`, `nvidia_nim`).
 2. **Abstract AI Routing:** All AI calls resolve task aliases (`policy_reasoning`, `embedding`, etc.) through `AIEngine` and `ModelRouter`.
-3. **Config-Driven Swapping:** Switching AI providers requires only `.env` and adapter updates—zero feature code changes.
-4. **API Limit & Token Cost Protection:** Prefer local deterministic logic (SQL aggregation, Pandas, Scikit-learn, rule engines) before invoking AI. Implement SHA-256 prompt response caching for repeatable requests. Select the smallest suitable model (`meta/llama-3.1-8b-instruct` for JDs/onboarding/kits; `meta/llama-3.1-70b-instruct` for RAG reasoning; `llama-3.3-nemotron-super-49b-v1.5` only for complex analytics). Embed documents on-demand; never re-embed unchanged files. Zero external AI calls during unit tests (all test fixtures must be mocked offline).
+3. **Config-Driven Swapping:** Switching compatible hosted models requires only centralized `.env` / configuration updates—zero feature code rewrites—provided API protocol and capabilities (including the 2048-dim vector contract) remain compatible; incompatible vector dimensions require an explicit migration and re-embedding plan.
+4. **API Limit & Token Cost Protection:** Prefer local deterministic logic (SQL aggregation, Pandas, Scikit-learn, rule engines) before invoking AI. Implement tenant-aware SHA-256 prompt response caching and single-flight deduplication. Route via logical roles (`small`, `large`, `advanced`, `embedding`) resolved centrally from `app/core/config.py` and `ModelRouter` (strictly `nvidia/*` active catalog as of `2026-12-27`: `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning` [small, `LIVE PASS`], `nvidia/nemotron-3.5-lightning-30b-a3b` [large, `LIVE PASS`], `nvidia/nemotron-3.5-super-vl-120b-a12b` [advanced, `LIVE PASS`], `nvidia/nemotron-3.5-embed-1b` [2048-dim, externally `BLOCKED` on hosted NVCF]; always verify live config rather than copying stale IDs). Embed documents on-demand; never re-embed unchanged files. Zero external AI calls during unit tests (all test fixtures must be mocked offline).
 5. **RAG Retrieval Quality over Volume:** Vector search must enforce strict tenant isolation (`chunk.company_id == company_id` AND `doc.company_id == company_id`), cosine distance metrics ($s = 1.0 - d$), bounded top-$k$ ($1 \le k \le 50$, default 3–5), sensible similarity thresholds ($\ge 0.65$), chunk/section provenance preservation (document name, page number, section title, chunk index), irrelevant-chunk rejection, and minimal token context injection to prevent token budget exhaustion.
 
 ---
 
-## 8. Testing & Regression Rules
+## 8. Testing, Capability Boundaries & Regression Rules
 
-1. **Targeted Unit Tests:** Create programmatic, reproducible unit tests for every new class, function, boundary, and error case.
-2. **No Real Network Calls:** Mock all external API calls in test fixtures. 0 network sockets should be opened during local unit tests.
+1. **Deep Testing Checklist (Where Applicable):** Execute baseline (`pytest`, `alembic heads`, `git status`), coverage-gap analysis, unit/boundary/error tests, PostgreSQL ORM/constraint/migration checks (no SQLite substitution for PostgreSQL-dependent checks), FastAPI `TestClient`/`AsyncClient` + validation/rate-limit tests, multi-tenant + cross-tenant negative tests, mocked AI routing/alias/timeout/retry/HTTP 404-410/cache/single-flight tests, RAG chunking/retrieval/threshold/provenance/citation/2048-dim tests, prompt-injection & `repr=False`/logging privacy tests, and conditional local `/browser` inspection using synthetic data only.
+2. **No Real Network Calls & Capability Boundaries:** Local tests must make 0 real NVIDIA API calls. Clearly distinguish locally verified checks, mocked provider tests (which validate routing/errors, not live LLM quality), authorized live NVIDIA checks (synthetic inputs, strict budgets, redacted logs), browser-observed local behavior (not pixel-perfect visual QA), and external Render/Neon infrastructure (requiring authorized staging access).
 3. **Dynamic All-Previous-Phase Regression:** Every subphase execution MUST dynamically discover all previously completed phases from the authoritative repository state (`docs/14_ROADMAP.md` and completed phase report directories under `docs/phase_reports/`). Do NOT hardcode phase lists. Automatically execute targeted subphase tests $\rightarrow$ current phase cumulative regression $\rightarrow$ regression suite for **EVERY PREVIOUSLY COMPLETED PHASE** dynamically $\rightarrow$ full cumulative project regression suite.
-4. **Pass Rate Target:** 100% test pass rate required across all existing and new test files. If any regression fails, autonomously diagnose root cause, implement minimal fix, and rerun the entire test hierarchy.
+4. **Pass Rate Target:** 100% test pass rate required across all existing and new test files. If any regression fails, autonomously diagnose root cause, implement minimal fix, and rerun the entire test hierarchy within the bounded recovery limit.
 
 ---
 
@@ -126,82 +126,46 @@ Every completed subphase must undergo an exhaustive 8-view Senior Engineering Au
 Every subphase implementation MUST execute this exact sequential loop:
 
 ```text
-READ APPROVED TRANSIENT IMPLEMENTATION PLAN (Conversation Artifact)
+READ APPROVED TRANSIENT IMPLEMENTATION PLAN (Stage A)
        │
        ▼
-VERIFY REPOSITORY BASELINE (pytest, alembic, git status)
+VERIFY REPOSITORY BASELINE & PARALLEL RECON (Stages A–B)
        │
        ▼
-VERIFY CURRENT SUBPHASE SCOPE ONLY
+SYNTHESIZE DEPENDENCIES & SERIALIZED SCOPES (Stage C — Single-Writer)
        │
        ▼
-IMPLEMENT APPROVED SCOPE ONLY
+IMPLEMENT APPROVED SCOPE ONLY (Stage D)
        │
        ▼
-SELF REVIEW CODE
+CREATE / UPDATE UNIT TESTS & RUN TARGETED TESTS (Stage E)
        │
        ▼
-EXECUTE 8-VIEW SENIOR AUDITS
+FIX FAILURES & RE-TEST (Stage I — Max 3 Cycles, 0 Identical Retries)
        │
        ▼
-CREATE / UPDATE UNIT TESTS
+RUN CURRENT + DYNAMIC PREVIOUS + FULL PROJECT REGRESSION (Stage E)
        │
        ▼
-RUN TARGETED UNIT TESTS
+RUN RUFF, BLACK, ISORT, COMPILEALL, ALEMBIC HEAD & GIT DIFF (Stage E)
        │
        ▼
-FIX FAILURES & RE-TEST (AUTONOMOUS REOPENING)
+CONDITIONAL LOCAL /browser CHECK (Stage F — UI/Routes/Docs Only)
        │
        ▼
-RUN CURRENT PHASE REGRESSION
+SECURITY AUDIT + 8-VIEW SENIOR AUDIT + VERIFIER VERDICT (Stages G–H)
        │
        ▼
-RUN ALL PREVIOUSLY COMPLETED PHASE REGRESSIONS DYNAMICALLY
+SYNCHRONIZE CANONICAL DOCS + 29-SECTION REPORT + MASTER PLAN (<=100L) (Stage J)
        │
        ▼
-RUN FULL PROJECT REGRESSION (pytest -v)
+CREATE TRANSIENT DOWNLOADABLE FINAL WALKTHROUGH ARTIFACT (walkthrough.md) (Stage K)
        │
        ▼
-RUN RUFF (.venv/bin/ruff check app tests)
-       │
-       ▼
-RUN BLACK (.venv/bin/black --check app tests)
-       │
-       ▼
-RUN ISORT (.venv/bin/isort --check app tests)
-       │
-       ▼
-RUN COMPILEALL (python -m compileall app tests)
-       │
-       ▼
-VERIFY ALEMBIC HEAD (.venv/bin/alembic heads)
-       │
-       ▼
-VERIFY GIT STATUS & DIFF (git status && git diff --stat)
-       │
-       ▼
-SYNCHRONIZE ALL AFFECTED CANONICAL DOCUMENTATION
-       │
-       ▼
-GENERATE PERMANENT SUBPHASE REPORT (29-SECTION CANONICAL TEMPLATE)
-       │
-       ▼
-PERFORM MANDATORY REPORT QUALITY GATE
-       │
-       ▼
-PERFORM DOCUMENTATION CONSISTENCY AUDIT
-       │
-       ▼
-UPDATE CONCISE MASTER PHASE PLAN (<= 100 NON-BLANK LINES BUDGET)
-       │
-       ▼
-CREATE TRANSIENT DOWNLOADABLE FINAL WALKTHROUGH ARTIFACT (walkthrough.md)
-       │
-       ▼
-EMIT CONCISE FINAL CHAT STATUS & TERMINATE
+EMIT CONCISE FINAL CHAT STATUS, GUIDE MANUAL EXPORT & TERMINATE (Stage K)
 ```
 
-> **Mandatory Loop Reopening Rule:** Failure of ANY validation gate, static check, test, documentation consistency check, or audit view MUST immediately reopen the loop to fix the issue and rerun all preceding verification gates autonomously.
+> **Bounded Autonomous Loop Reopening Rule:** Failure of ANY validation gate, static check, test, documentation consistency check, or audit view MUST immediately reopen the loop (`FAIL -> ROOT CAUSE -> MINIMAL FIX -> RETEST -> REQUIRED REGRESSION`), capped at **maximum 3 distinct fix/retest cycles** per failing gate with **0 byte-identical retries**. Stop and report genuine external blockers instead of fabricating success.
 
 ---
 
@@ -291,16 +255,35 @@ The TalentForge AI engineering workflow strictly distinguishes between four dist
 └────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-### Prohibited Storage Locations
+### Prohibited Storage Locations & Automation Rules
 - **DO NOT** create `.antigravity/workplans/` or any workspace working plan files.
 - **DO NOT** create individual subphase plan files in `docs/phase_reports/` (`implementation_plan_phase_<P>_<S>.md`).
 - **DO NOT** create permanent walkthrough files in `docs/phase_reports/` (`walkthrough_phase_<P>_<S>.md`).
 - **DO NOT** append detailed engineering blueprints or walkthroughs into the permanent master phase plan.
+- **DO NOT** automatically copy, move, or export artifacts to `Downloads` using shell commands or scripts (`cp`, `rsync`, Python scripts).
+- **DO NOT** create `~/Downloads/TalentForge-Artifacts/` or any other directory automatically.
+
+### Native UI Export & Manual Download Specification
+Both `implementation_plan.md` (Artifact 2) and `walkthrough.md` (Artifact 4) are presented exclusively as **Native Antigravity Conversation Artifacts** (`<appDataDir>/brain/<conversation-id>/...`) with standard `ArtifactMetadata`. They are exported manually by the owner through the native IDE UI:
+1. **Primary UI Export:** Open artifact in the right-side **Auxiliary Pane** $\rightarrow$ click **Three-Dots Menu (`⋮`)** $\rightarrow$ select **"Export Artifact"** $\rightarrow$ standard macOS Save Dialog (`NSSavePanel`) opens $\rightarrow$ owner manually selects `/Users/sujal/Downloads/` $\rightarrow$ file saved.
+2. **Verified Fallback Directory:** If the native UI save dialog is restricted by OS permissions, the existing directory `/Users/sujal/Downloads/TalentForge-Artifacts/` is designated as the supported local destination without creating new folders.
+3. **Clipboard Fallback:** The **"Copy"** option in the Three-Dots menu provides an instant system clipboard copy of the raw Markdown source.
+
+### Bounded 8-Role Multi-Agent Engineering Architecture & Command Integration
+Subphase execution under `/talentforge-subphase` utilizes a bounded 8-role team governed by the **Single-Writer Invariant** and Gravitas verification (`VERDICT: PASS` / `VERDICT: FAIL`):
+- **8 Roles:** (1) Lead Coordinator / Architect (overall monitor, task assignment, dependency control, Single-Writer integration), (2) Repository Investigator (read-only architecture/DB/doc recon), (3) Backend Engineer / Reviewer (FastAPI, services, repositories, SQLAlchemy, migrations), (4) Frontend Engineer / Reviewer (Jinja2, HTML, Tailwind, Vanilla JS), (5) Test Engineer (deep test design, regressions, 4 static gates), (6) Security Reviewer (secrets, `repr=False`, prompt injection, `company_id` isolation, NVIDIA/router boundaries), (7) Browser / UI Tester (conditional local `/browser` check with synthetic data), (8) Independent Senior Verifier (adversarial audit of diffs, logs, and claims issuing `VERDICT: PASS/FAIL`).
+- **Relay & Isolation Rules:** Agents exchange structured findings, file paths, raw outputs, risks, and blockers via native peer channels when available or through the Lead Coordinator as structured relay. Only genuinely independent read-only investigations/reviews run in parallel; shared repository mutations are serialized strictly through the Lead Coordinator (isolated `workspace:"share"` only when supported and safe).
+- **Automatic Command Integration:** Authoritative commands `/talentforge-phase-plan`, `/talentforge-subphase`, and `/gravitas` remain primary entrypoints; the Coordinator automatically invokes supported capabilities when warranted (`/teamwork`, `/swarm`, `/boost`, `/plan`, conditional `/browser` for UI/routes, `/generative_ui`, `/learn`) after verifying availability and falling back cleanly when restricted or unavailable.
+- **Execution Stages (A through K):** Stage A (Baseline & Scope) $\rightarrow$ Stage B (Parallel Read-Only Recon) $\rightarrow$ Stage C (Task Synthesis) $\rightarrow$ Stage D (Serialized Implementation) $\rightarrow$ Stage E (Deep Testing & Regressions) $\rightarrow$ Stage F (Conditional Local Browser Check) $\rightarrow$ Stage G (Security Audit) $\rightarrow$ Stage H (Adversarial Senior Review & `VERDICT`) $\rightarrow$ Stage I (Bounded 3-Cycle Autonomous Recovery) $\rightarrow$ Stage J (Doc Sync, Canonical Report & Master Plan) $\rightarrow$ Stage K (Transient Walkthrough & Clean Stop).
+
+### Active Provider & Database Invariants
+- **Active Inference Provider (NVIDIA Only):** NVIDIA NIM is the exclusive active inference provider (`AIEngine -> ModelRouter -> centralized config/registry -> adapter -> NVIDIA NIM`). Unauthorized switching to Groq, Together AI, Ollama, or other providers is prohibited. Compatible NVIDIA model replacements are handled centrally whenever protocol and capabilities match; incompatible embedding dimensions require explicit owner-approved migration/re-embedding. HTTP 404/410 errors are non-transient with 0 retries.
+- **Database Schema Invariant (Alembic 0008 / 2048-Dim):** Revision head invariant at `0008 (head)`. `policy_chunks.embedding` is `Vector(2048)` indexed via HNSW halfvec cosine index. Zero unauthorized migrations, downgrades, or resets; never substitute SQLite for PostgreSQL-dependent validation.
 
 ### Chat Output Rule (Concise Status Only)
 Antigravity chat responses MUST remain concise:
-- **Planning Turn:** Report concise status, attached downloadable plan artifact notice, baseline test count, Alembic head, and confirmation of zero code changes. Do NOT dump the blueprint into chat.
-- **Execution Turn:** Report concise status, permanent report path, attached downloadable walkthrough artifact notice, verification summary, and confirmation of zero future subphase creep. Do NOT dump raw logs or transcripts into chat.
+- **Planning Turn:** Report concise status, attached downloadable plan artifact notice, manual export guidance to `/Users/sujal/Downloads/`, baseline test count, Alembic head, and confirmation of zero code changes. Do NOT dump the blueprint into chat.
+- **Execution Turn:** Report concise status, permanent report path, attached downloadable walkthrough artifact notice, manual export guidance to `/Users/sujal/Downloads/`, verification summary, and confirmation of zero future subphase creep. Do NOT dump raw logs or transcripts into chat.
 
 ---
 
@@ -437,20 +420,23 @@ The downloadable `walkthrough.md` artifact generated post-execution MUST cover a
 
 ---
 
-## 17. The Authoritative Two-Prompt Human Lifecycle
+## 17. The Authoritative Stage A–B–C Phase & Subphase Lifecycle
 ```text
-STANDARD SUBPHASE LIFECYCLE (EXACTLY 2 PROMPTS):
+STAGE A — PERMANENT PHASE MASTER PLAN BOOTSTRAP (ONCE PER PHASE, BEFORE <P>.1):
+→ Create docs/phase_reports/phase_<P>_<NAME>/PHASE_<P>_IMPLEMENTATION_PLAN.md (Artifact 1)
+→ Concise permanent architectural & execution contract (exact Phase & subphase names, scope, boundaries, shared contracts, DoR/DoD)
+→ STOP FOR OWNER REVIEW BEFORE PLANNING SUBPHASE <P>.1
 
-PROMPT 1: SUBPHASE PLANNING
+STAGE B — PROMPT 1: INDIVIDUAL SUBPHASE PLANNING (ONE SUBPHASE AT A TIME):
 → /talentforge-phase-plan
-→ Dynamically read docs/ and root governance
-→ Generate exhaustive downloadable implementation_plan.md artifact
+→ Dynamically read docs/, root governance, and existing PHASE_<P>_IMPLEMENTATION_PLAN.md
+→ Generate exhaustive downloadable implementation_plan.md artifact (Artifact 2)
 → ZERO workspace plan files
-→ Master plan UNTOUCHED during planning
+→ Master plan UNTOUCHED during individual subphase planning
 → Concise chat status
 → STOP FOR OWNER REVIEW & APPROVAL
 
-PROMPT 2: COMPLETE AUTONOMOUS SUBPHASE EXECUTION
+STAGE C — PROMPT 2: COMPLETE AUTONOMOUS SUBPHASE EXECUTION
 → /talentforge-subphase
 → Execute approved plan autonomously end-to-end
 → Code -> Unit Tests -> Targeted Tests -> Current Phase Regression

@@ -1,0 +1,354 @@
+{% extends "base.html" %}
+
+{% block title %}Employee Onboarding &amp; Directory — TalentForge AI{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+    <!-- Advisory Human Review Notice -->
+    <div class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 flex items-start gap-3">
+        <span class="mt-0.5 inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-amber-100 text-amber-800">
+            Advisory
+        </span>
+        <p class="text-sm text-amber-900">
+            <strong>Human review required</strong> — AI-generated onboarding plans, welcome emails, and team announcements are advisory drafts only and must be reviewed by HR or the hiring manager before distribution.
+        </p>
+    </div>
+
+    <!-- Top Grid: Employee Directory + Employee Form -->
+    <div class="grid grid-cols-1 xl:grid-cols-3 gap-6">
+        <!-- Employee Create / Edit Form -->
+        <section class="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-4">
+            <div class="flex items-center justify-between">
+                <h2 id="emp-form-heading" class="text-base font-semibold text-slate-900">Add Employee</h2>
+                <button
+                    id="emp-reset-btn"
+                    type="button"
+                    class="hidden text-xs font-medium text-slate-600 hover:text-slate-900 underline"
+                >
+                    Cancel Edit
+                </button>
+            </div>
+
+            <div id="emp-error-banner" role="alert" class="hidden rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800"></div>
+            <div id="emp-success-banner" role="status" class="hidden rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800"></div>
+
+            <form id="employee-form" class="space-y-3">
+                <input id="emp-edit-id" type="hidden" value="">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label for="emp-first-name" class="block text-xs font-medium text-slate-700">First Name *</label>
+                        <input id="emp-first-name" type="text" required maxlength="100" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label for="emp-last-name" class="block text-xs font-medium text-slate-700">Last Name *</label>
+                        <input id="emp-last-name" type="text" required maxlength="100" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none">
+                    </div>
+                </div>
+                <div>
+                    <label for="emp-email" class="block text-xs font-medium text-slate-700">Corporate Email *</label>
+                    <input id="emp-email" type="email" required maxlength="255" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none">
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label for="emp-department" class="block text-xs font-medium text-slate-700">Department *</label>
+                        <input id="emp-department" type="text" required maxlength="100" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label for="emp-role" class="block text-xs font-medium text-slate-700">Role *</label>
+                        <input id="emp-role" type="text" required maxlength="100" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none">
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-3 xl:grid-cols-2 gap-3">
+                    <div>
+                        <label for="emp-work-mode" class="block text-xs font-medium text-slate-700">Work Mode</label>
+                        <select id="emp-work-mode" class="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm bg-white">
+                            <option value="hybrid">Hybrid</option>
+                            <option value="remote">Remote</option>
+                            <option value="office">Office</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="emp-exp-level" class="block text-xs font-medium text-slate-700">Experience</label>
+                        <select id="emp-exp-level" class="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm bg-white">
+                            <option value="junior">Junior</option>
+                            <option value="mid" selected>Mid</option>
+                            <option value="senior">Senior</option>
+                            <option value="lead">Lead</option>
+                            <option value="director">Director</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="emp-status" class="block text-xs font-medium text-slate-700">Status</label>
+                        <select id="emp-status" class="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm bg-white">
+                            <option value="onboarding" selected>Onboarding</option>
+                            <option value="active">Active</option>
+                            <option value="suspended">Suspended</option>
+                            <option value="terminated">Terminated</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label for="emp-hire-date" class="block text-xs font-medium text-slate-700">Hire / Start Date</label>
+                        <input id="emp-hire-date" type="date" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                    </div>
+                    <div>
+                        <label for="emp-phone" class="block text-xs font-medium text-slate-700">Phone</label>
+                        <input id="emp-phone" type="text" maxlength="50" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                    </div>
+                </div>
+                <div>
+                    <label for="emp-skills" class="block text-xs font-medium text-slate-700">Skills (comma-separated)</label>
+                    <input id="emp-skills" type="text" placeholder="Python, FastAPI, SQL" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                </div>
+                <button
+                    id="emp-submit-btn"
+                    type="submit"
+                    class="w-full rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+                >
+                    Save Employee
+                </button>
+            </form>
+        </section>
+
+        <!-- Employee Directory Table -->
+        <section class="xl:col-span-2 bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                    <h2 class="text-base font-semibold text-slate-900">Employee Directory</h2>
+                    <p id="emp-count-label" class="text-xs text-slate-500">Loading employees...</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <input id="emp-search" type="search" maxlength="100" aria-label="Search employees" placeholder="Search name, email, role..." class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm">
+                    <select id="emp-filter-status" aria-label="Filter employees by status" class="rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm bg-white">
+                        <option value="">All Statuses</option>
+                        <option value="onboarding">Onboarding</option>
+                        <option value="active">Active</option>
+                        <option value="suspended">Suspended</option>
+                        <option value="terminated">Terminated</option>
+                    </select>
+                    <button id="emp-search-btn" type="button" class="rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-900">
+                        Filter
+                    </button>
+                </div>
+            </div>
+
+            <div class="overflow-x-auto border border-slate-200 rounded-lg">
+                <table class="min-w-full divide-y divide-slate-200 text-sm">
+                    <thead class="bg-slate-50 text-xs font-semibold uppercase tracking-wider text-slate-600">
+                        <tr>
+                            <th class="px-3 py-2.5 text-left">Employee</th>
+                            <th class="px-3 py-2.5 text-left">Department &amp; Role</th>
+                            <th class="px-3 py-2.5 text-left">Mode / Status</th>
+                            <th class="px-3 py-2.5 text-right">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="employee-table-body" class="divide-y divide-slate-100 bg-white">
+                        <tr>
+                            <td colspan="4" class="px-4 py-6 text-center text-xs text-slate-500">Loading directory...</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </div>
+
+    <!-- Bottom Grid: Onboarding Plan Generator + Plan Preview & Task Tracker -->
+    <div class="grid grid-cols-1 xl:grid-cols-3 gap-6">
+        <!-- Onboarding Plan Generator -->
+        <section class="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-4">
+            <div>
+                <h2 class="text-base font-semibold text-slate-900">Onboarding Plan Generator</h2>
+                <p class="text-xs text-slate-500">AI 30/60/90 roadmap (Small model) + local checklists &amp; drafts.</p>
+            </div>
+
+            <div id="ob-error-banner" role="alert" class="hidden rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800"></div>
+            <div id="ob-success-banner" role="status" class="hidden rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800"></div>
+
+            <form id="onboarding-form" class="space-y-3">
+                <div>
+                    <label for="ob-employee-id" class="block text-xs font-medium text-slate-700">Select Employee *</label>
+                    <select id="ob-employee-id" required class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white">
+                        <option value="">Choose an employee...</option>
+                    </select>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label for="ob-role" class="block text-xs font-medium text-slate-700">Role</label>
+                        <input id="ob-role" type="text" maxlength="100" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                    </div>
+                    <div>
+                        <label for="ob-department" class="block text-xs font-medium text-slate-700">Department</label>
+                        <input id="ob-department" type="text" maxlength="100" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label for="ob-manager" class="block text-xs font-medium text-slate-700">Manager Name</label>
+                        <input id="ob-manager" type="text" maxlength="100" placeholder="Hiring Manager" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                    </div>
+                    <div>
+                        <label for="ob-start-date" class="block text-xs font-medium text-slate-700">Start Date</label>
+                        <input id="ob-start-date" type="date" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label for="ob-work-mode" class="block text-xs font-medium text-slate-700">Work Mode</label>
+                        <select id="ob-work-mode" class="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm bg-white">
+                            <option value="hybrid">Hybrid</option>
+                            <option value="remote">Remote</option>
+                            <option value="office">Office</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="ob-experience-level" class="block text-xs font-medium text-slate-700">Experience Level</label>
+                        <select id="ob-experience-level" class="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm bg-white">
+                            <option value="junior">Junior</option>
+                            <option value="mid" selected>Mid</option>
+                            <option value="senior">Senior</option>
+                            <option value="lead">Lead</option>
+                            <option value="director">Director</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="space-y-1.5 pt-1">
+                    <label class="flex items-center gap-2 text-xs text-slate-700">
+                        <input id="ob-replace-existing" type="checkbox" class="rounded border-slate-300 text-indigo-600">
+                        <span>Replace existing active plan if one exists</span>
+                    </label>
+                    <label class="flex items-center gap-2 text-xs text-slate-700">
+                        <input id="ob-force-regenerate" type="checkbox" class="rounded border-slate-300 text-indigo-600">
+                        <span>Force fresh AI generation (bypass cache)</span>
+                    </label>
+                </div>
+                <button
+                    id="ob-generate-btn"
+                    type="submit"
+                    class="w-full rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+                >
+                    Generate Onboarding Plan
+                </button>
+            </form>
+        </section>
+
+        <!-- Plan Preview, Checklists, Drafts & Task Progress -->
+        <section class="xl:col-span-2 bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-5">
+            <div id="ob-empty-state" class="py-10 text-center space-y-2">
+                <p class="text-sm font-medium text-slate-700">No onboarding plan selected</p>
+                <p class="text-xs text-slate-500">Select an employee from the directory or generate a new onboarding plan to view milestones, drafts, and task progress.</p>
+            </div>
+
+            <div id="onboarding-preview-card" class="hidden space-y-5">
+                <!-- Plan Header + Progress + Actions -->
+                <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-200 pb-4">
+                    <div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <h3 id="ob-plan-title" class="text-base font-semibold text-slate-900">Onboarding Plan</h3>
+                            <span id="ob-status-badge" class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-indigo-100 text-indigo-800">pending</span>
+                            <span id="ob-mode-badge" class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-slate-100 text-slate-700">AI</span>
+                        </div>
+                        <p class="text-xs text-amber-700 mt-1">Advisory output — Human review required</p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <select id="ob-status-select" aria-label="Plan status" class="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs bg-white">
+                            <option value="pending">Pending</option>
+                            <option value="in_progress">In Progress</option>
+                            <option value="on_track">On Track</option>
+                            <option value="behind">Behind</option>
+                            <option value="complete">Complete</option>
+                        </select>
+                        <button id="ob-export-pdf-btn" type="button" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50">
+                            Export PDF
+                        </button>
+                        <button id="ob-delete-plan-btn" type="button" class="rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-100">
+                            Delete Plan
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Two-step delete confirmation dialog for plan -->
+                <div id="ob-delete-confirm-box" role="alertdialog" aria-labelledby="ob-delete-confirm-msg" class="hidden rounded-lg border border-rose-300 bg-rose-50 p-3 flex items-center justify-between gap-3">
+                    <p id="ob-delete-confirm-msg" class="text-xs font-medium text-rose-900">Confirm soft-deleting this onboarding plan and its tasks?</p>
+                    <div class="flex items-center gap-2">
+                        <button id="ob-delete-confirm-yes" type="button" class="rounded bg-rose-600 px-3 py-1 text-xs font-semibold text-white hover:bg-rose-700">Confirm Delete</button>
+                        <button id="ob-delete-confirm-no" type="button" class="rounded border border-slate-300 bg-white px-3 py-1 text-xs font-medium text-slate-700">Cancel</button>
+                    </div>
+                </div>
+
+                <!-- Progress Bar -->
+                <div class="space-y-1.5">
+                    <div class="flex items-center justify-between text-xs font-medium text-slate-700">
+                        <span>Server-Verified Progress</span>
+                        <span id="ob-progress-label">0.00%</span>
+                    </div>
+                    <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+                        <div id="ob-progress-bar" class="h-full bg-indigo-600 transition-all duration-300" style="width: 0%;"></div>
+                    </div>
+                </div>
+
+                <!-- Structured Roadmap Cards -->
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+                    <div class="rounded-lg border border-slate-200 p-3 space-y-2">
+                        <h4 class="font-semibold text-slate-900">Day 1 Schedule</h4>
+                        <ul id="ob-day1-list" class="space-y-1 text-slate-700 list-disc list-inside"></ul>
+                    </div>
+                    <div class="rounded-lg border border-slate-200 p-3 space-y-2">
+                        <h4 class="font-semibold text-slate-900">Week 1 Tasks</h4>
+                        <ul id="ob-week1-list" class="space-y-1 text-slate-700 list-disc list-inside"></ul>
+                    </div>
+                    <div class="rounded-lg border border-slate-200 p-3 space-y-2">
+                        <h4 class="font-semibold text-slate-900">Month 1 Roadmap</h4>
+                        <ul id="ob-month1-list" class="space-y-1 text-slate-700 list-disc list-inside"></ul>
+                    </div>
+                </div>
+
+                <div id="ob-goals-container" class="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs"></div>
+
+                <!-- Drafts (Welcome Email & Team Announcement) -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div class="rounded-lg border border-slate-200 p-3 space-y-2">
+                        <div class="flex items-center justify-between">
+                            <h4 class="text-xs font-semibold text-slate-900">Welcome Email Draft</h4>
+                            <button id="ob-copy-welcome-btn" type="button" class="text-xs font-medium text-indigo-600 hover:underline">Copy</button>
+                        </div>
+                        <pre id="ob-welcome-email-text" class="whitespace-pre-wrap text-xs text-slate-700 font-sans bg-slate-50 p-2.5 rounded border border-slate-100"></pre>
+                    </div>
+                    <div class="rounded-lg border border-slate-200 p-3 space-y-2">
+                        <div class="flex items-center justify-between">
+                            <h4 class="text-xs font-semibold text-slate-900">Team Announcement Draft</h4>
+                            <button id="ob-copy-announce-btn" type="button" class="text-xs font-medium text-indigo-600 hover:underline">Copy</button>
+                        </div>
+                        <pre id="ob-team-announcement-text" class="whitespace-pre-wrap text-xs text-slate-700 font-sans bg-slate-50 p-2.5 rounded border border-slate-100"></pre>
+                    </div>
+                </div>
+
+                <!-- Interactive Task Tracker -->
+                <div class="border-t border-slate-200 pt-4 space-y-3">
+                    <h4 class="text-sm font-semibold text-slate-900">Checklist Task Tracker</h4>
+                    <form id="ob-task-form" class="flex flex-col sm:flex-row gap-2">
+                        <input id="ob-task-title" type="text" required maxlength="255" aria-label="New onboarding task title" placeholder="New onboarding task..." class="flex-1 rounded-lg border border-slate-300 px-3 py-1.5 text-sm">
+                        <select id="ob-task-category" aria-label="Onboarding task category" class="rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm bg-white">
+                            <option value="task">Task</option>
+                            <option value="schedule">Schedule</option>
+                            <option value="goal">Goal</option>
+                            <option value="document">Document</option>
+                            <option value="tool">Tool</option>
+                            <option value="meeting">Meeting</option>
+                        </select>
+                        <input id="ob-task-due" type="date" aria-label="Onboarding task due date" class="rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm">
+                        <button id="ob-task-add-btn" type="submit" class="rounded-lg bg-slate-800 px-4 py-1.5 text-xs font-semibold text-white hover:bg-slate-900 disabled:opacity-50">
+                            Add Task
+                        </button>
+                    </form>
+                    <ul id="ob-task-list" class="divide-y divide-slate-100 border border-slate-200 rounded-lg"></ul>
+                </div>
+            </div>
+        </section>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/onboarding.js" defer></script>
+{% endblock %}

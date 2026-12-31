@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import time
 from typing import Any, Dict, Optional
 
@@ -23,6 +24,7 @@ from tenacity import (
     wait_exponential,
 )
 
+from app.core.config import settings
 from app.core.errors import AIServiceError
 from app.services.ai.contracts import (
     AICompletionResponse,
@@ -34,6 +36,7 @@ from app.services.ai.contracts import (
 from app.services.ai.errors import (
     AIDimensionMismatchError,
     AIResponseError,
+    _sanitize_error_text,
     is_transient_error,
     normalize_provider_error,
 )
@@ -100,7 +103,7 @@ class OpenAICompatibleAdapter(BaseAIClient):
                     provider_name=self.config.provider_name,
                     status_code=response.status_code,
                     status_message=f"Provider endpoint returned HTTP {response.status_code}.",
-                    details={"response_snippet": response.text[:200]},
+                    details={"response_snippet": _sanitize_error_text(response.text)},
                 )
         except Exception as exc:
             norm_err = normalize_provider_error(exc, provider=self.config.provider_name)
@@ -109,7 +112,7 @@ class OpenAICompatibleAdapter(BaseAIClient):
                 provider_name=self.config.provider_name,
                 status_code=norm_err.status_code,
                 status_message=f"Provider unreachable: {type(norm_err).__name__}",
-                details={"error": str(exc)},
+                details={"error": _sanitize_error_text(str(exc))},
             )
 
     async def generate_completion(
@@ -152,6 +155,13 @@ class OpenAICompatibleAdapter(BaseAIClient):
             payload["max_tokens"] = max_tokens
         if json_mode:
             payload["response_format"] = {"type": "json_object"}
+        if (
+            "chat_template_kwargs" in kwargs
+            and kwargs["chat_template_kwargs"] is not None
+        ):
+            payload["chat_template_kwargs"] = kwargs["chat_template_kwargs"]
+        elif model_id == "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning":
+            payload["chat_template_kwargs"] = {"enable_thinking": False}
 
         # Extract retry configuration
         max_retries = int(self.config.retry_policy.get("max_retries", 3))
@@ -199,10 +209,14 @@ class OpenAICompatibleAdapter(BaseAIClient):
             choices = response_json["choices"]
             msg = choices[0]["message"]
             completion_text = msg.get("content")
+            used_reasoning_fallback = False
             if (
-                completion_text is None or not isinstance(completion_text, str)
+                completion_text is None
+                or not isinstance(completion_text, str)
+                or not completion_text.strip()
             ) and msg.get("reasoning_content"):
                 completion_text = str(msg["reasoning_content"])
+                used_reasoning_fallback = True
             if (
                 completion_text is None
                 or not isinstance(completion_text, str)
@@ -263,7 +277,10 @@ class OpenAICompatibleAdapter(BaseAIClient):
             model_id=model_id,
             is_usage_estimated=is_usage_estimated,
             provider_name=self.config.provider_name,
-            metadata={"status_code": 200},
+            metadata={
+                "status_code": 200,
+                "reasoning_fallback": used_reasoning_fallback,
+            },
         )
 
     async def generate_embeddings(
@@ -288,11 +305,12 @@ class OpenAICompatibleAdapter(BaseAIClient):
             "Content-Type": "application/json",
         }
 
-        # Resolve expected dimension from kwargs, metadata, or fallback to 1024
+        # Resolve expected dimension from kwargs, metadata, or fallback to settings (2048)
         expected_dim = int(
             kwargs.get("dimensions")
             or self.config.capability_metadata.get(model_id, {}).get(
-                "embedding_dimensions", 1024
+                "embedding_dimensions",
+                getattr(settings, "ai_embedding_dimensions", 2048),
             )
         )
 
@@ -301,10 +319,16 @@ class OpenAICompatibleAdapter(BaseAIClient):
             "input": text,
         }
 
-        # Include dimensions parameter if explicitly requested or supported by variable-dimension models
+        # Include dimensions parameter if explicitly requested or supported by variable-dimension / Matryoshka models
         if "dimensions" in kwargs and kwargs["dimensions"] is not None:
             payload["dimensions"] = int(kwargs["dimensions"])
-        elif any(k in model_id.lower() for k in ("text-embedding-3",)) and expected_dim:
+        elif (
+            any(
+                k in model_id.lower()
+                for k in ("nemotron-3.5-embed", "text-embedding-3")
+            )
+            and expected_dim
+        ):
             payload["dimensions"] = expected_dim
 
         # Include input_type parameter for models requiring query/passage specification
@@ -316,7 +340,15 @@ class OpenAICompatibleAdapter(BaseAIClient):
         # Pass any additional supported provider parameters safely
         for extra_key in ("encoding_format", "truncate"):
             if extra_key in kwargs and kwargs[extra_key] is not None:
-                payload[extra_key] = kwargs[extra_key]
+                val = kwargs[extra_key]
+                # nemotron-3.5-embed-1b only supports END | NONE (not START)
+                if (
+                    extra_key == "truncate"
+                    and "nemotron-3.5-embed" in model_id.lower()
+                    and str(val).upper() == "START"
+                ):
+                    val = "END"
+                payload[extra_key] = val
 
         max_retries = int(self.config.retry_policy.get("max_retries", 3))
         backoff_factor = float(self.config.retry_policy.get("backoff_factor", 2.0))
@@ -385,9 +417,14 @@ class OpenAICompatibleAdapter(BaseAIClient):
                 provider=self.config.provider_name,
                 model_id=model_id,
             )
-        if not all(isinstance(v, (int, float)) for v in embedding):
+        if not all(
+            not isinstance(v, bool)
+            and isinstance(v, (int, float))
+            and math.isfinite(float(v))
+            for v in embedding
+        ):
             raise AIResponseError(
-                "Invalid embedding format: non-numeric vector entries.",
+                "Invalid embedding format: non-numeric or non-finite vector entries.",
                 provider=self.config.provider_name,
                 model_id=model_id,
             )

@@ -1,0 +1,22 @@
+<header class="bg-white border-b border-slate-200 px-4 sm:px-6 lg:px-8 py-4">
+    <div class="max-w-7xl mx-auto flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+            <h1 class="text-xl font-semibold text-slate-900">
+                {{ page_title | default("Resume Screening & ATS Pipeline") }}
+            </h1>
+            <p class="text-xs text-slate-500 mt-0.5">
+                Workspace: <span class="font-medium text-slate-700">Demo Tenant</span>
+                &middot;
+                User: <span class="font-medium text-slate-700">{{ current_user.email }}</span>
+                ({{ current_user.role | upper }})
+            </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+            <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+                <span class="h-2 w-2 rounded-full bg-amber-500" aria-hidden="true"></span>
+                AI Advisory Mode — Human Review Required
+            </span>
+        </div>
+    </div>
+</header>

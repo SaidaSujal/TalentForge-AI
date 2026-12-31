@@ -409,7 +409,7 @@ TalentForge-AI/
 
 ---
 
-## Phase 4 Completion & Certification
+## Phase 4 Completion & Certification (Historical Subphase 4.8 Baseline — Superseded by Subphase 4.9 Below)
 Phase 4 implementation, four distinct model roles, safe 2048-dimensional embedding migration, single-flight concurrency, and provider-neutral architecture are 100% complete and certified.
 
 ### Four Distinct Model Roles & Database Migration Certification:
@@ -426,3 +426,18 @@ Phase 4 implementation, four distinct model roles, safe 2048-dimensional embeddi
 
 Permanent Subphase 4.8 Report: [phase_4_8_provider_neutral_inference_interface.md](phase_4_8_provider_neutral_inference_interface.md).
 Permanent Final Report: [phase_4_final_report.md](phase_4_final_report.md).
+
+---
+
+## Pre-Phase-5 Verification Gate & NVIDIA Model Recovery (Subphase 4.9 — 2026-11-27)
+
+- **Status:** ✅ CERTIFIED COMPLETE (`VERDICT: PASS` across all 8 Senior Audit Views; Phase 5 remains NOT STARTED).
+- **Offline Regression Suite:** `634 passed, 21 warnings in 27.20s` (`Phase 1`: `30`, `Phase 2`: `76`, `Phase 3`: `168`, `Phase 4`: `360`; 0 failed, 0 skipped; 0 external AI calls).
+- **Static Quality Gates:** Ruff (`0` errors), Black (`136` files unchanged), isort (`0` diffs), compileall (`0` errors), `git diff --check -- app/ tests/ scripts/` (`0` errors).
+- **Database & Vector Invariant:** `alembic heads` == `alembic current` == `0008 (head)`; PostgreSQL `policy_chunks.embedding` verified `vector(2048)` with `ix_policy_chunks_embedding_hnsw` (`halfvec(2048) halfvec_cosine_ops`).
+- **Live NVIDIA NIM Recovery & Validation (`AI_MAX_RETRIES=0`, synthetic inputs, `[REDACTED]`):**
+  - Confirmed HTTP `410 Gone` retirement on all 4 prior models (`meta/llama-3.2-11b-vision-instruct`, `openai/gpt-oss-20b`, `nvidia/nemotron-3-super-120b-a12b`, `nvidia/nemotron-3-embed-1b`) and marked them `DEPRECATED`/`BLOCKED` in both `MODEL_OPERATIONAL_REGISTRY` and `UNIFIED_MODEL_SPECS`.
+  - Centrally upgraded to 4 verified `HTTP 200` `Free Endpoint: Available` replacements: `nvidia/nemotron-3.5-bolt-e4b` (Small), `nvidia/nemotron-3.5-lightning-30b-a3b` (Large), `nvidia/nemotron-3.5-super-vl-120b-a12b` (Advanced), `nvidia/nemotron-3.5-embed-1b` (2048-dim Embedding, frozen `Nemotron-3-Embed-1B` text vector space).
+  - Passed `validate_live_nvidia_nim.py`, `validate_live_nvidia_cache.py` (`CACHE_HIT`, `0` calls), `validate_live_phase4_rag.py` (`3/3` calls, `0.7954` confidence, `0`-call cache hit), and `validate_live_release_gate.py --mode matrix_d` (`RELEASE GATE VALIDATED`).
+- **Verified Defect Fixes:** `retrieval.py:317` (`dim_err.got`), `errors.py` sanitization on timeout/network/fallback errors, `model_router.py` case-normalization & `2048` fallback, `orchestrator.py` fallback narrowing & `2048` fallback, `openai_compatible.py` `truncate="START"->"END"` guard, `service.py` `embedding_model` metadata parity, `security.py` non-prod Swagger `style-src` CSP fix (`swagger-ui.css` `200`).
+- **Permanent Report:** [phase_4_9_comprehensive_testing_and_nvidia_validation.md](phase_4_9_comprehensive_testing_and_nvidia_validation.md).

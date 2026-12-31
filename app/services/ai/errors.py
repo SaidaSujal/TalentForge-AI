@@ -127,7 +127,7 @@ def normalize_provider_error(
 
     if isinstance(exc, httpx.TimeoutException):
         return AITimeoutError(
-            message=f"AI client request timed out: {exc}",
+            message=f"AI client request timed out: {_sanitize_error_text(str(exc))}",
             provider=provider,
             model_id=model_id,
         )
@@ -221,8 +221,25 @@ def normalize_provider_error(
                 },
             )
 
-        # 400 / 422 Invalid Request
+        # 400 / 422 Invalid Request (or 400 NVCF degraded function)
         if status_code in (400, 422):
+            if (
+                status_code == 400
+                and "degraded" in raw_lower
+                and "function" in raw_lower
+            ):
+                err = AIModelUnavailableError(
+                    message=f"AI provider backend function degraded / unavailable (400 NVCF): {safe_text}",
+                    provider=provider,
+                    model_id=model_id,
+                    details={
+                        "status_code": 400,
+                        "degraded": True,
+                        "sub_category": "degraded_nvcf_function",
+                    },
+                )
+                err.status_code = 503
+                return err
             return AIInvalidRequestError(
                 message=f"AI provider rejected request as invalid (HTTP error {status_code}): {safe_text}",
                 provider=provider,
@@ -284,14 +301,14 @@ def normalize_provider_error(
 
     if isinstance(exc, (httpx.ConnectError, httpx.NetworkError)):
         return AIEndpointUnavailableError(
-            message=f"AI provider connection failed: {exc}",
+            message=f"AI provider connection failed: {_sanitize_error_text(str(exc))}",
             provider=provider,
             model_id=model_id,
         )
 
     # General fallback
     return AIProviderError(
-        message=f"AI provider error: {str(exc)}",
+        message=f"AI provider error: {_sanitize_error_text(str(exc))}",
         provider=provider,
         model_id=model_id,
         is_transient=False,

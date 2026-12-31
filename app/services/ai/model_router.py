@@ -88,10 +88,12 @@ class TaskDefinition:
         alias: ModelAlias,
         required_capabilities: List[str],
         required_dimensions: Optional[int] = None,
+        min_timeout_seconds: Optional[int] = None,
     ) -> None:
         self.alias = alias
         self.required_capabilities = required_capabilities
         self.required_dimensions = required_dimensions
+        self.min_timeout_seconds = min_timeout_seconds
 
 
 TASK_REGISTRY: Final[Dict[str, TaskDefinition]] = {
@@ -99,64 +101,81 @@ TASK_REGISTRY: Final[Dict[str, TaskDefinition]] = {
     "jd_generation": TaskDefinition(
         ModelAlias.SMALL,
         [TaskCapability.CHAT_COMPLETION.value, TaskCapability.STRUCTURED_OUTPUT.value],
+        min_timeout_seconds=45,
     ),
     "onboarding_plan": TaskDefinition(
         ModelAlias.SMALL,
         [TaskCapability.CHAT_COMPLETION.value, TaskCapability.STRUCTURED_OUTPUT.value],
+        min_timeout_seconds=45,
     ),
     "interview_kit": TaskDefinition(
         ModelAlias.SMALL,
         [TaskCapability.CHAT_COMPLETION.value, TaskCapability.STRUCTURED_OUTPUT.value],
+        min_timeout_seconds=45,
     ),
     "policy_reasoning": TaskDefinition(
         ModelAlias.LARGE,
         [TaskCapability.CHAT_COMPLETION.value, TaskCapability.STRUCTURED_OUTPUT.value],
+        min_timeout_seconds=45,
     ),
     "resume_scoring": TaskDefinition(
         ModelAlias.LARGE,
         [TaskCapability.CHAT_COMPLETION.value, TaskCapability.STRUCTURED_OUTPUT.value],
+        min_timeout_seconds=45,
     ),
     "performance_review": TaskDefinition(
         ModelAlias.LARGE,
         [TaskCapability.CHAT_COMPLETION.value, TaskCapability.STRUCTURED_OUTPUT.value],
+        min_timeout_seconds=45,
     ),
     "retention_strategy": TaskDefinition(
         ModelAlias.LARGE,
         [TaskCapability.CHAT_COMPLETION.value, TaskCapability.STRUCTURED_OUTPUT.value],
+        min_timeout_seconds=45,
     ),
     "learning_path": TaskDefinition(
         ModelAlias.LARGE,
         [TaskCapability.CHAT_COMPLETION.value, TaskCapability.STRUCTURED_OUTPUT.value],
+        min_timeout_seconds=45,
     ),
     "workforce_analysis": TaskDefinition(
         ModelAlias.ADVANCED,
         [TaskCapability.CHAT_COMPLETION.value, TaskCapability.STRUCTURED_OUTPUT.value],
+        min_timeout_seconds=45,
     ),
     "embedding": TaskDefinition(
-        ModelAlias.EMBEDDING, [TaskCapability.EMBEDDING.value], required_dimensions=None
+        ModelAlias.EMBEDDING,
+        [TaskCapability.EMBEDDING.value],
+        required_dimensions=None,
+        min_timeout_seconds=30,
     ),
     # Logical Task Capabilities (Section 1)
     "small_generation": TaskDefinition(
         ModelAlias.SMALL,
         [TaskCapability.CHAT_COMPLETION.value, TaskCapability.STRUCTURED_OUTPUT.value],
+        min_timeout_seconds=45,
     ),
     "large_reasoning": TaskDefinition(
         ModelAlias.LARGE,
         [TaskCapability.CHAT_COMPLETION.value, TaskCapability.STRUCTURED_OUTPUT.value],
+        min_timeout_seconds=45,
     ),
     "advanced_reasoning": TaskDefinition(
         ModelAlias.ADVANCED,
         [TaskCapability.CHAT_COMPLETION.value, TaskCapability.STRUCTURED_OUTPUT.value],
+        min_timeout_seconds=45,
     ),
     "embedding_1024": TaskDefinition(
         ModelAlias.EMBEDDING,
         [TaskCapability.EMBEDDING.value],
         required_dimensions=1024,
+        min_timeout_seconds=30,
     ),
     "embedding_2048": TaskDefinition(
         ModelAlias.EMBEDDING,
         [TaskCapability.EMBEDDING.value],
         required_dimensions=2048,
+        min_timeout_seconds=30,
     ),
     # Legacy Aliases (retained strictly for backward compatibility with Phase 1/2 tests)
     "jd_draft": TaskDefinition(
@@ -217,10 +236,10 @@ PROVIDER_DEFAULT_BASE_URLS: Final[Dict[str, str]] = {
 
 PROVIDER_DEFAULT_MODELS: Final[Dict[str, Dict[ModelAlias, str]]] = {
     "nvidia": {
-        ModelAlias.SMALL: "meta/llama-3.2-11b-vision-instruct",
-        ModelAlias.LARGE: "openai/gpt-oss-20b",
-        ModelAlias.ADVANCED: "nvidia/nemotron-3-super-120b-a12b",
-        ModelAlias.EMBEDDING: "nvidia/nemotron-3-embed-1b",
+        ModelAlias.SMALL: "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+        ModelAlias.LARGE: "nvidia/nemotron-3.5-lightning-30b-a3b",
+        ModelAlias.ADVANCED: "nvidia/nemotron-3.5-super-vl-120b-a12b",
+        ModelAlias.EMBEDDING: "nvidia/nemotron-3.5-embed-1b",
     },
     "openai": {
         ModelAlias.SMALL: "gpt-4o-mini",
@@ -265,20 +284,23 @@ def get_model_id_for_alias(alias: ModelAlias) -> str:
         )
     elif alias == ModelAlias.EMBEDDING:
         expected_schema_dim = getattr(settings, "ai_embedding_dimensions", 2048)
-        if (
-            settings.nvidia_embedding_model
-            and settings.nvidia_embedding_model != "nvidia/nemotron-3-embed-1b"
+        if settings.nvidia_embedding_model and settings.nvidia_embedding_model not in (
+            "nvidia/nemotron-3.5-embed-1b",
+            "nvidia/nemotron-3-embed-1b",
         ):
             nvidia_embed_candidate = settings.nvidia_embedding_model
         elif expected_schema_dim == 2048:
             nvidia_embed_candidate = (
-                settings.nvidia_embedding_model or "nvidia/nemotron-3-embed-1b"
+                settings.nvidia_embedding_model or "nvidia/nemotron-3.5-embed-1b"
             )
         else:
             nvidia_embed_candidate = "baai/bge-large-en-v1.5"
 
         prov_embed = prov_defaults.get(ModelAlias.EMBEDDING)
-        if expected_schema_dim == 1024 and prov_embed == "nvidia/nemotron-3-embed-1b":
+        if expected_schema_dim == 1024 and prov_embed in (
+            "nvidia/nemotron-3.5-embed-1b",
+            "nvidia/nemotron-3-embed-1b",
+        ):
             prov_embed = "baai/bge-large-en-v1.5"
 
         model_id = settings.ai_embedding_model or prov_embed or nvidia_embed_candidate
@@ -288,9 +310,9 @@ def get_model_id_for_alias(alias: ModelAlias) -> str:
     if not model_id or model_id.strip() == "":
         raise AIConfigError(f"Model ID for alias '{alias.value}' is not configured.")
 
-    # Enforce strict schema dimension contract for embeddings (1024 baseline / 2048 migrated)
+    # Enforce strict schema dimension contract for embeddings (1024 legacy / 2048 migrated)
     if alias == ModelAlias.EMBEDDING:
-        expected_schema_dim = getattr(settings, "ai_embedding_dimensions", 1024)
+        expected_schema_dim = getattr(settings, "ai_embedding_dimensions", 2048)
         caps = ModelProviderRegistry.get_capabilities(model_id)
         if caps and caps.embeddings_supported and caps.embedding_dimensions is not None:
             if caps.embedding_dimensions != expected_schema_dim:
@@ -407,7 +429,7 @@ class ModelRouter:
         Resolve task to ModelAlias, eligible concrete model ID, and global ProviderConfig.
         Runs capability validation and dimension verification prior to adapter return.
         """
-        task_def = TASK_REGISTRY.get(task_type)
+        task_def = TASK_REGISTRY.get(str(task_type).strip().lower())
         if task_def is None:
             raise AIConfigError(f"Unknown task_type '{task_type}' — routing failed.")
 
@@ -458,10 +480,18 @@ class ModelRouter:
                 settings.ai_base_url or default_base_url or "http://localhost:8000/v1"
             )
 
+        effective_timeout = (
+            task_def.min_timeout_seconds
+            if (
+                task_def.min_timeout_seconds is not None
+                and settings.ai_timeout_seconds == 15
+            )
+            else settings.ai_timeout_seconds
+        )
         config = ProviderConfig(
             provider_name=settings.ai_provider,
             base_url=base_url,
-            timeout=settings.ai_timeout_seconds,
+            timeout=effective_timeout,
             retry_policy={
                 "max_retries": settings.ai_max_retries,
                 "backoff_factor": settings.ai_backoff_factor,

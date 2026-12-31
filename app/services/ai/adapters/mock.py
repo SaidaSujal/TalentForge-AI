@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import time
 from typing import Any, List, Optional
 
@@ -78,17 +79,17 @@ class MockAIClient(BaseAIClient):
 
         # Check for error/timeout commands in the prompt
         lower_prompt = prompt.lower()
-        if "timeout" in lower_prompt:
+        if re.search(r"\btimeout\b", lower_prompt):
             raise AITimeoutError("Mock AI client execution timed out.")
-        if "auth" in lower_prompt or "unauthorized" in lower_prompt:
+        if re.search(r"\b(?:auth|unauthorized)\b", lower_prompt):
             raise AIAuthError("Mock AI client authentication failed.")
-        if "rate_limit" in lower_prompt or "rate limit" in lower_prompt:
+        if re.search(r"\b(?:rate_limit|rate limit)\b", lower_prompt):
             raise AIRateLimitError("Mock AI client rate limit exceeded.")
-        if "malformed" in lower_prompt or "invalid" in lower_prompt:
+        if re.search(r"\b(?:malformed|invalid)\b", lower_prompt):
             raise AIResponseError("Mock AI client returned invalid response format.")
-        if "config" in lower_prompt:
+        if re.search(r"\bconfig\b", lower_prompt):
             raise AIConfigError("Mock AI client configuration error.")
-        if "fail" in lower_prompt or "error" in lower_prompt:
+        if re.search(r"\b(?:fail|failure|error|errors)\b", lower_prompt):
             raise AIServiceError("Mock AI client encountered an error.")
 
         # Determine output text
@@ -96,6 +97,29 @@ class MockAIClient(BaseAIClient):
             text = "PONG"
         elif json_mode or "json" in lower_prompt:
             if (
+                "checklist_30_days" in lower_prompt
+                or "30-60-90 day onboarding" in lower_prompt
+            ):
+                text = json.dumps(
+                    {
+                        "checklist_30_days": ["Complete HR orientation"],
+                        "checklist_60_days": ["Deliver first feature"],
+                        "checklist_90_days": ["Lead sprint planning"],
+                    }
+                )
+            elif "interview" in lower_prompt:
+                text = json.dumps(
+                    {
+                        "questions": [
+                            {
+                                "question": "Explain async I/O in Python",
+                                "target_skill": "Python",
+                                "evaluation_rubric": "Demonstrates event loop understanding",
+                            }
+                        ],
+                    }
+                )
+            elif (
                 "job_description" in lower_prompt
                 or "jd_generation" in lower_prompt
                 or "job_title" in lower_prompt
@@ -134,14 +158,6 @@ class MockAIClient(BaseAIClient):
                         "requires_hr_review": False,
                     }
                 )
-            elif "performance" in lower_prompt or "review" in lower_prompt:
-                text = json.dumps(
-                    {
-                        "achievements": ["Exceeded annual targets"],
-                        "areas_for_improvement": ["Cross-team coordination"],
-                        "review_summary": "Overall outstanding performance.",
-                    }
-                )
             elif "retention" in lower_prompt or "attrition" in lower_prompt:
                 text = json.dumps(
                     {
@@ -150,12 +166,22 @@ class MockAIClient(BaseAIClient):
                         "retention_actions": ["Adjust compensation tier"],
                     }
                 )
-            elif "learning" in lower_prompt or "course" in lower_prompt:
+            elif "learning" in lower_prompt or "suggested_courses" in lower_prompt:
                 text = json.dumps(
                     {
                         "target_role": "Lead Architect",
                         "suggested_courses": ["Distributed Systems"],
                         "estimated_timeline_weeks": 8,
+                    }
+                )
+            elif (
+                "performance review" in lower_prompt or "review_summary" in lower_prompt
+            ):
+                text = json.dumps(
+                    {
+                        "achievements": ["Exceeded annual targets"],
+                        "areas_for_improvement": ["Cross-team coordination"],
+                        "review_summary": "Overall outstanding performance.",
                     }
                 )
             elif "onboarding" in lower_prompt:
@@ -164,18 +190,6 @@ class MockAIClient(BaseAIClient):
                         "checklist_30_days": ["Complete HR orientation"],
                         "checklist_60_days": ["Deliver first feature"],
                         "checklist_90_days": ["Lead sprint planning"],
-                    }
-                )
-            elif "interview" in lower_prompt:
-                text = json.dumps(
-                    {
-                        "questions": [
-                            {
-                                "question": "Explain async I/O in Python",
-                                "target_skill": "Python",
-                                "evaluation_rubric": "Demonstrates event loop understanding",
-                            }
-                        ],
                     }
                 )
             elif "workforce" in lower_prompt or "trend" in lower_prompt:
@@ -226,17 +240,17 @@ class MockAIClient(BaseAIClient):
             raise AIServiceError("Mock AI provider is currently marked unavailable.")
 
         lower_text = text.lower()
-        if "timeout" in lower_text:
+        if re.search(r"\btimeout\b", lower_text):
             raise AITimeoutError("Mock AI client embedding execution timed out.")
-        if "auth" in lower_text or "unauthorized" in lower_text:
+        if re.search(r"\b(?:auth|unauthorized)\b", lower_text):
             raise AIAuthError("Mock AI client embedding authentication failed.")
-        if "rate_limit" in lower_text or "rate limit" in lower_text:
+        if re.search(r"\b(?:rate_limit|rate limit)\b", lower_text):
             raise AIRateLimitError("Mock AI client embedding rate limit exceeded.")
-        if "malformed" in lower_text or "invalid" in lower_text:
+        if re.search(r"\b(?:malformed|invalid)\b", lower_text):
             raise AIResponseError("Mock AI client embedding returned invalid format.")
-        if "config" in lower_text:
+        if re.search(r"\bconfig\b", lower_text):
             raise AIConfigError("Mock AI client embedding configuration error.")
-        if "fail" in lower_text or "error" in lower_text:
+        if re.search(r"\b(?:fail|failure|error|errors)\b", lower_text):
             raise AIServiceError("Mock AI client embedding encountered an error.")
 
         # Resolve expected dimension from metadata or fallback to 1024

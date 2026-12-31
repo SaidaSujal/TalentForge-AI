@@ -252,7 +252,13 @@ def test_canonical_template_registry():
         assert "[USER INPUT END]" in formatted
 
         # Check HR sensitive warning is present for expected tasks
-        if task in ["resume_scoring", "performance_review", "retention_strategy"]:
+        if task in [
+            "resume_scoring",
+            "performance_review",
+            "retention_strategy",
+            "learning_path",
+            "interview_kit",
+        ]:
             assert tmpl.is_hr_sensitive is True
             assert "Human HR review is required" in formatted
         else:

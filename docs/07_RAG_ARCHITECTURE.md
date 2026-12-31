@@ -12,8 +12,8 @@ Chunk size: 500–800 characters.
 Overlap: 80–120 characters.  
 Store metadata with every chunk: document name, page number, category, chunk id.
 ## Embeddings
-Use 2048-dimensional pgvector compatible embedding model (`nvidia/nemotron-3-embed-1b` or configured compatible model).
-Input type parameter: `"passage"` for policy document chunks, `"query"` for search query embeddings.
+Use 2048-dimensional pgvector compatible `nvidia/*` embedding model (`nvidia/nemotron-3.5-embed-1b` or configured Matryoshka model such as `nvidia/nemotron-3.5-embed-8b` with explicit `dimensions=2048`; `truncate` supports `END` or `NONE`).
+`OpenAICompatibleAdapter.generate_embeddings`, `AIEngine.generate_embeddings`, `PolicyRAGService.ingest_document`, `PolicyRetrievalEngine._resolve_query_vector`, and `PolicyReembeddingService` explicitly forward `input_type="passage"` (ingestion/re-embedding) or `input_type="query"` (retrieval) and `dimensions=settings.ai_embedding_dimensions` (`2048`), rejecting non-finite vector entries (`math.isfinite`) with `AIResponseError`.
 Embed documents only when uploaded or updated.  
 Do not re-embed unchanged documents.
 ## Retrieval Flow
@@ -51,11 +51,16 @@ User question → validate & clean question (1–1000 chars) → scan prompt inj
 
 ## Policy RAG Service Orchestration
 - Orchestrated in `PolicyRAGService` (`app/services/policy_rag/service.py`).
-- **Cache-First Protection:** Deterministic SHA-256 tenant-safe cache key lookup before retrieval. Cache hit prevents retrieval, embedding, and LLM reasoning calls.
+- **Error Propagation (`2026-12-27` Fix):** `PolicyRetrievalEngine` (`app/services/policy_rag/retrieval.py`) re-raises `TalentForgeError` (including `AIModelUnavailableError` -> HTTP `503` and `AITimeoutError` -> HTTP `504`) unchanged while wrapping unexpected non-domain database/vector errors into `RetrievalError` (HTTP `500`).
+- **Cache-First Protection:** Deterministic SHA-256 tenant-safe cache key lookup before retrieval (including `corpus_version` fingerprint from active indexed documents). Cache hit prevents retrieval, embedding, and LLM reasoning calls.
 - **Local Safe Refusal:** When retrieved evidence is empty or top similarity < 0.65, returns safe refusal immediately (0 LLM reasoning tokens consumed, refusal not cached).
 - **Evidence-Bounded Confidence:** Calibrated as $C_{final} = \min(C_{model}, S_{max})$, ensuring model confidence never exceeds grounding evidence similarity.
 - **Citation Provenance Security:** Validates citations against physically retrieved chunks via `CitationEngine`; fabricated citations are pruned and escalate to HR review.
 - **Standard Contract:** `PolicyChatResponse` with `repr=False` protection on sensitive text fields.
+- **Verification Status (`2026-12-27` Strict-NVIDIA Campaign):**
+  - `LIVE PASS`: `PolicyRAGService` & `PolicyRetrievalEngine` fail-closed `503` handling on `/policy-chat` (`upload` & `chat`) with `0` partial chunks and `0` retries; adapter/RAG forwarding of `input_type="passage"`/`"query"`, `dimensions=2048`, and `NaN` rejection verified in-memory. (Earlier `2026-12-27` pre-indexed-vector retrieval quality `Precision@5 = 1.0`, `Recall@5 = 1.0`, `MRR = 1.0` and `large` `nvidia/nemotron-3.5-lightning-30b-a3b` generation also passed.)
+  - `BLOCKED` for Hosted Inference (NOT Officially Deprecated): Live NVIDIA embedding generation (`nvidia/nemotron-3.5-embed-1b` & `nvidia/nemotron-3.5-embed-8b`, 2048-dim) is blocked because zero free hosted NVIDIA embedding endpoints are currently available and no approved free remote NVIDIA GPU host exists (`2026-12-28` recovery check). Both models are downloadable, while hosted endpoints return NVCF `400 DEGRADED` -> fail-closed `503` with `0` retries. Policy RAG upload and chat fail closed while embedding is unavailable. Self-hosted NIM embedding container deployment is `NOT FEASIBLE` on Apple M2 macOS (requires Linux + NVIDIA CUDA GPU + Docker + NVIDIA Container Toolkit).
+  - `NOT VERIFIED`: Live end-to-end NVIDIA-embedded PDF/DOCX ingestion and live-embedded query retrieval against `talentforge_test` (blocked until an approved hosted endpoint or GPU host is available) and Cloud Render + Neon staging (Phase 9 Pending). Offline `pytest` was not re-run in the `2026-12-27` live campaign.
 
 ## Policy RAG API Routes & Multi-Tenant Controller (Subphase 4.6)
 - Exposed via thin controller at `/api/v1/policies` (`app/routes/policy_rag.py`).

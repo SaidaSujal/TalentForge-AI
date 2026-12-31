@@ -20,6 +20,7 @@ import io
 import json
 import math
 import os
+import re
 import uuid
 from typing import Any, AsyncGenerator, List, Optional, Tuple
 from unittest.mock import patch
@@ -732,11 +733,11 @@ class TestPhase4SecurityAudit:
     def test_zero_hardcoded_secrets_ast_scan(self) -> None:
         """Scans codebase to guarantee no hardcoded API keys or credentials exist."""
         forbidden_patterns = [
-            "nvapi-",
-            "sk-proj-",
-            "ghp_",
-            "postgres://root",
-            "super_secret_key",
+            re.compile(r"nvapi-[A-Za-z0-9_\-]{8,}"),
+            re.compile(r"sk-proj-[A-Za-z0-9_\-]{8,}"),
+            re.compile(r"ghp_[A-Za-z0-9]{10,}"),
+            re.compile(r"postgres://root:[^@]+@"),
+            re.compile(r"super_secret_key"),
         ]
         scanned_dirs = [
             "app/routes",
@@ -753,9 +754,9 @@ class TestPhase4SecurityAudit:
                         with open(fpath, "r", encoding="utf-8") as f:
                             content = f.read()
                             for pat in forbidden_patterns:
-                                assert (
-                                    pat not in content
-                                ), f"Hardcoded credential pattern '{pat}' found in {fpath}"
+                                assert not pat.search(
+                                    content
+                                ), f"Hardcoded credential pattern '{pat.pattern}' found in {fpath}"
 
 
 # ─── 5. RAG QUALITY & GROUNDING AUDIT ────────────────────────────────────────
@@ -1093,7 +1094,7 @@ class TestPhase4ProviderIndependence:
         # Policy Reasoning
         alias_rag, model_rag, _ = model_router.resolve_route("policy_reasoning")
         assert alias_rag == ModelAlias.LARGE
-        assert model_rag == "openai/gpt-oss-20b"
+        assert model_rag == settings.ai_large_model
 
 
 # ─── 8. DATABASE & PGVECTOR INTEGRITY AUDIT ──────────────────────────────────

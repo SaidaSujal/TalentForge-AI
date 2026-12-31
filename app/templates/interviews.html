@@ -1,0 +1,172 @@
+{% extends "base.html" %}
+
+{% block title %}Interview Kit Generator — TalentForge AI{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+    <!-- Advisory Human Review Notice -->
+    <div class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 flex items-start gap-3">
+        <span class="mt-0.5 inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-amber-100 text-amber-800">
+            Advisory
+        </span>
+        <p class="text-sm text-amber-900">
+            <strong>Human review required</strong> — Interview kits, rubrics, and expected answer points are AI-assisted advisory drafts only. Interviewers must review and approve kits before use. No automated candidate ranking or hiring decisions are performed.
+        </p>
+    </div>
+
+    <!-- Top Grid: Builder Form + Kits Directory -->
+    <div class="grid grid-cols-1 xl:grid-cols-3 gap-6">
+        <!-- Create Interview Kit -->
+        <section class="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-4">
+            <div>
+                <h2 class="text-base font-semibold text-slate-900">Generate Interview Kit</h2>
+                <p class="text-xs text-slate-500">Deterministic job-related structure + optional Small-model question drafting.</p>
+            </div>
+
+            <div id="ik-error-banner" role="alert" class="hidden rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800"></div>
+            <div id="ik-success-banner" role="status" class="hidden rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800"></div>
+
+            <form id="interview-kit-form" class="space-y-3">
+                <div>
+                    <label for="ik-job-role" class="block text-xs font-medium text-slate-700">Job Role *</label>
+                    <input id="ik-job-role" type="text" required minlength="2" maxlength="150" placeholder="e.g. Senior Backend Engineer" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label for="ik-department" class="block text-xs font-medium text-slate-700">Department *</label>
+                        <input id="ik-department" type="text" required minlength="2" maxlength="100" placeholder="e.g. Engineering" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                    </div>
+                    <div>
+                        <label for="ik-level" class="block text-xs font-medium text-slate-700">Experience Level *</label>
+                        <select id="ik-level" required class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white">
+                            <option value="junior">Junior</option>
+                            <option value="mid">Mid</option>
+                            <option value="senior" selected>Senior</option>
+                            <option value="lead">Lead</option>
+                            <option value="director">Director</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label for="ik-duration" class="block text-xs font-medium text-slate-700">Duration (15–480 mins) *</label>
+                        <input id="ik-duration" type="number" required min="15" max="480" value="60" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                    </div>
+                    <div>
+                        <label for="ik-template-id" class="block text-xs font-medium text-slate-700">Clone Approved Template</label>
+                        <select id="ik-template-id" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white">
+                            <option value="">None (build new)</option>
+                        </select>
+                    </div>
+                </div>
+                <div>
+                    <label for="ik-skills" class="block text-xs font-medium text-slate-700">Key Skills (comma-separated) *</label>
+                    <textarea id="ik-skills" rows="2" required placeholder="e.g. Python, FastAPI, PostgreSQL" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"></textarea>
+                </div>
+                <div>
+                    <label for="ik-panel" class="block text-xs font-medium text-slate-700">Panel Members (optional, Name:Role per line)</label>
+                    <textarea id="ik-panel" rows="2" placeholder="Alex Chen:Tech Lead" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"></textarea>
+                </div>
+                <div class="space-y-1.5 pt-1">
+                    <label class="flex items-center gap-2 text-xs text-slate-700">
+                        <input id="ik-is-template" type="checkbox" class="rounded border-slate-300 text-indigo-600">
+                        <span>Save as reusable question-bank template</span>
+                    </label>
+                    <label class="flex items-center gap-2 text-xs text-slate-700">
+                        <input id="ik-generate-ai" type="checkbox" class="rounded border-slate-300 text-indigo-600">
+                        <span>Draft questions with AI (ModelAlias.SMALL)</span>
+                    </label>
+                </div>
+                <button
+                    id="ik-submit-btn"
+                    type="submit"
+                    class="w-full rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+                >
+                    Create Interview Kit
+                </button>
+            </form>
+        </section>
+
+        <!-- Kits & Templates Directory -->
+        <section class="xl:col-span-2 bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                    <h2 class="text-base font-semibold text-slate-900">Interview Kits &amp; Question Bank</h2>
+                    <p id="ik-count-label" class="text-xs text-slate-500">Loading interview kits...</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <select id="ik-filter-template" aria-label="Filter by template" class="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs bg-white">
+                        <option value="">All Kits</option>
+                        <option value="true">Templates Only</option>
+                    </select>
+                    <select id="ik-filter-approval" aria-label="Filter by approval status" class="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs bg-white">
+                        <option value="">All Approvals</option>
+                        <option value="pending">Pending</option>
+                        <option value="approved">Approved</option>
+                        <option value="rejected">Rejected</option>
+                    </select>
+                    <button id="ik-filter-btn" type="button" class="rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-900">
+                        Filter
+                    </button>
+                </div>
+            </div>
+
+            <div class="overflow-x-auto">
+                <table class="min-w-full divide-y divide-slate-200 text-sm">
+                    <thead class="bg-slate-50 text-left text-xs font-semibold uppercase text-slate-500">
+                        <tr>
+                            <th class="px-3 py-2">Role</th>
+                            <th class="px-3 py-2">Level</th>
+                            <th class="px-3 py-2">Duration</th>
+                            <th class="px-3 py-2">Status</th>
+                            <th class="px-3 py-2">Version</th>
+                            <th class="px-3 py-2 text-right">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="ik-tbody" class="divide-y divide-slate-100">
+                        <tr><td colspan="6" class="px-3 py-6 text-center text-slate-400">Loading...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </div>
+
+    <!-- Kit Detail Panel -->
+    <section class="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+                <h2 class="text-base font-semibold text-slate-900">Interview Kit Detail</h2>
+                <p id="ik-detail-subtitle" class="text-xs text-slate-500">Select an interview kit to inspect questions, structure, and approval controls.</p>
+            </div>
+            <div id="ik-detail-actions" class="hidden flex flex-wrap items-center gap-2">
+                <button id="ik-approve-btn" type="button" class="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700">Approve</button>
+                <button id="ik-reject-btn" type="button" class="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-700">Reject</button>
+                <button id="ik-revise-btn" type="button" class="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700">Create Revision</button>
+                <button id="ik-pdf-btn" type="button" class="rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-900">Download PDF</button>
+                <button id="ik-md-btn" type="button" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">Download Markdown</button>
+            </div>
+        </div>
+
+        <div id="ik-detail-body" class="hidden space-y-4 text-xs">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                    <h3 class="font-semibold uppercase text-slate-500 mb-1">Timing Structure</h3>
+                    <ul id="ik-detail-phases" class="list-disc pl-5 text-slate-700 space-y-0.5"></ul>
+                </div>
+                <div>
+                    <h3 class="font-semibold uppercase text-slate-500 mb-1">Panel Guide</h3>
+                    <pre id="ik-detail-panel" class="whitespace-pre-wrap rounded-lg bg-slate-50 p-3 text-slate-700 font-sans"></pre>
+                </div>
+            </div>
+            <div>
+                <h3 class="font-semibold uppercase text-slate-500 mb-1">Questions &amp; Evaluation Guidance</h3>
+                <ul id="ik-detail-questions" class="space-y-2"></ul>
+            </div>
+        </div>
+    </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/interviews.js" defer></script>
+{% endblock %}

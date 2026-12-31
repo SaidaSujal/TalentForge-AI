@@ -28,6 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errors import ValidationFailedError
 from app.db.models.policy_chunk import PolicyChunk
 from app.db.models.policy_document import PolicyDocument, PolicyDocumentStatus
+from app.db.repositories.ai_cache import AICacheRepository
 from app.services.ai.contracts import BaseAIClient
 from app.services.ai.orchestrator import AIEngine
 from app.services.ai.orchestrator import ai_engine as default_ai_engine
@@ -90,7 +91,7 @@ class PolicyReembeddingService:
         self,
         db: AsyncSession,
         company_id: uuid.UUID,
-        target_model: str = "nvidia/nemotron-3-embed-1b",
+        target_model: str = "nvidia/nemotron-3.5-embed-1b",
         target_dimensions: int = 2048,
         batch_size: int = 20,
         max_chunks: Optional[int] = None,
@@ -173,19 +174,36 @@ class PolicyReembeddingService:
                 try:
                     # Generate embedding with target model
                     if self._ai_client:
-                        resp = await self._ai_client.generate_embeddings(
-                            model_id=target_model,
-                            text=chunk.content,
-                            input_type="passage",
-                        )
+                        try:
+                            resp = await self._ai_client.generate_embeddings(
+                                model_id=target_model,
+                                text=chunk.content,
+                                input_type="passage",
+                                dimensions=target_dimensions,
+                            )
+                        except TypeError:
+                            resp = await self._ai_client.generate_embeddings(
+                                model_id=target_model,
+                                text=chunk.content,
+                                input_type="passage",
+                            )
                         vector = resp.embedding
                     else:
-                        resp = await self._ai_engine.generate_embeddings(
-                            text=chunk.content,
-                            company_id=company_id,
-                            task_type="embedding",
-                            input_type="passage",
-                        )
+                        try:
+                            resp = await self._ai_engine.generate_embeddings(
+                                text=chunk.content,
+                                company_id=company_id,
+                                task_type="embedding",
+                                input_type="passage",
+                                dimensions=target_dimensions,
+                            )
+                        except TypeError:
+                            resp = await self._ai_engine.generate_embeddings(
+                                text=chunk.content,
+                                company_id=company_id,
+                                task_type="embedding",
+                                input_type="passage",
+                            )
                         vector = resp.embedding
 
                     # Strict dimension validation
@@ -248,6 +266,17 @@ class PolicyReembeddingService:
                 await db.execute(doc_stmt)
 
         await db.flush()
+        if documents_touched:
+            try:
+                async with db.begin_nested():
+                    await AICacheRepository(db, company_id).invalidate_task_cache(
+                        "policy_reasoning"
+                    )
+            except Exception as cache_err:
+                logger.warning(
+                    "Failed to invalidate policy_reasoning cache after re-embedding: %s",
+                    cache_err,
+                )
         progress.completed_at = datetime.now(timezone.utc)
         return progress
 

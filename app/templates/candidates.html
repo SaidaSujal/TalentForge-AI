@@ -1,0 +1,555 @@
+{% extends "base.html" %}
+
+{% block title %}Resume Screening & ATS Pipeline — TalentForge AI{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+    <!-- Top Action Cards: Upload Resume & Screen Candidate -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <!-- Upload Resume Card -->
+        <section aria-labelledby="upload-heading" class="bg-white rounded-xl border border-slate-200 shadow-sm p-5 sm:p-6">
+            <div class="flex items-start justify-between gap-3 mb-4">
+                <div>
+                    <h2 id="upload-heading" class="text-base font-semibold text-slate-900">
+                        Upload Candidate Resume
+                    </h2>
+                    <p class="text-xs text-slate-500 mt-0.5">
+                        In-memory PDF or DOCX parsing (max 10 MB). Extracts profile &amp; skills locally.
+                    </p>
+                </div>
+                <span class="px-2.5 py-1 rounded-md text-xs font-medium bg-indigo-50 text-indigo-700 border border-indigo-100">
+                    Step 1
+                </span>
+            </div>
+
+            <form id="upload-resume-form" class="space-y-4">
+                <div>
+                    <label for="resume-file-input" class="block text-sm font-medium text-slate-700 mb-1">
+                        Resume File (.pdf or .docx)
+                    </label>
+                    <input
+                        id="resume-file-input"
+                        name="file"
+                        type="file"
+                        accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                        required
+                        class="block w-full text-sm text-slate-700 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-medium file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 border border-slate-300 rounded-lg cursor-pointer bg-slate-50"
+                    >
+                </div>
+
+                <div>
+                    <div class="flex items-center justify-between mb-1">
+                        <label for="upload-candidate-id" class="block text-sm font-medium text-slate-700">
+                            Existing Candidate ID <span class="text-xs font-normal text-slate-400">(optional — replace resume)</span>
+                        </label>
+                        <button
+                            id="clear-upload-candidate-btn"
+                            type="button"
+                            class="text-xs text-slate-500 hover:text-slate-700 underline"
+                        >
+                            Clear
+                        </button>
+                    </div>
+                    <input
+                        id="upload-candidate-id"
+                        name="candidate_id"
+                        type="text"
+                        placeholder="Leave blank to create a new candidate"
+                        class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                    >
+                </div>
+
+                <div class="flex items-center justify-end pt-1">
+                    <button
+                        id="upload-submit-btn"
+                        type="submit"
+                        class="inline-flex items-center justify-center rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                    >
+                        Upload &amp; Parse Resume
+                    </button>
+                </div>
+
+                <div
+                    id="upload-feedback"
+                    role="status"
+                    aria-live="polite"
+                    class="hidden rounded-lg border px-3.5 py-2.5 text-sm"
+                ></div>
+            </form>
+        </section>
+
+        <!-- Screen Candidate Card -->
+        <section aria-labelledby="screen-heading" class="bg-white rounded-xl border border-slate-200 shadow-sm p-5 sm:p-6">
+            <div class="flex items-start justify-between gap-3 mb-4">
+                <div>
+                    <h2 id="screen-heading" class="text-base font-semibold text-slate-900">
+                        Screen Candidate Against Role
+                    </h2>
+                    <p class="text-xs text-slate-500 mt-0.5">
+                        Deterministic matching first; conditional advisory AI reasoning never auto-rejects.
+                    </p>
+                </div>
+                <span class="px-2.5 py-1 rounded-md text-xs font-medium bg-indigo-50 text-indigo-700 border border-indigo-100">
+                    Step 2
+                </span>
+            </div>
+
+            <form id="screen-candidate-form" class="space-y-3.5">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label for="screen-candidate-select" class="block text-sm font-medium text-slate-700 mb-1">
+                            Select Candidate
+                        </label>
+                        <select
+                            id="screen-candidate-select"
+                            class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                        >
+                            <option value="">Choose from pipeline...</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="screen-candidate-id" class="block text-sm font-medium text-slate-700 mb-1">
+                            Candidate ID *
+                        </label>
+                        <input
+                            id="screen-candidate-id"
+                            name="candidate_id"
+                            type="text"
+                            required
+                            placeholder="UUID from uploaded candidate"
+                            class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                        >
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div class="sm:col-span-2">
+                        <label for="screen-job-title" class="block text-sm font-medium text-slate-700 mb-1">
+                            Target Role Title
+                        </label>
+                        <input
+                            id="screen-job-title"
+                            name="job_title"
+                            type="text"
+                            placeholder="e.g., Senior Python Backend Engineer"
+                            class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                        >
+                    </div>
+                    <div>
+                        <label for="screen-experience-years" class="block text-sm font-medium text-slate-700 mb-1">
+                            Min Experience (yrs)
+                        </label>
+                        <input
+                            id="screen-experience-years"
+                            name="experience_required_years"
+                            type="number"
+                            min="0"
+                            max="50"
+                            step="0.5"
+                            placeholder="e.g., 4"
+                            class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                        >
+                    </div>
+                </div>
+
+                <div>
+                    <label for="screen-jd-text" class="block text-sm font-medium text-slate-700 mb-1">
+                        Job Description Summary
+                    </label>
+                    <textarea
+                        id="screen-jd-text"
+                        name="job_description_text"
+                        rows="2"
+                        placeholder="Optional summary of responsibilities and qualifications..."
+                        class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                    ></textarea>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label for="screen-required-skills" class="block text-sm font-medium text-slate-700 mb-1">
+                            Required Skills <span class="text-xs font-normal text-slate-400">(comma-separated)</span>
+                        </label>
+                        <input
+                            id="screen-required-skills"
+                            name="required_skills"
+                            type="text"
+                            placeholder="Python, FastAPI, PostgreSQL"
+                            class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                        >
+                    </div>
+                    <div>
+                        <label for="screen-preferred-skills" class="block text-sm font-medium text-slate-700 mb-1">
+                            Preferred Skills <span class="text-xs font-normal text-slate-400">(comma-separated)</span>
+                        </label>
+                        <input
+                            id="screen-preferred-skills"
+                            name="preferred_skills"
+                            type="text"
+                            placeholder="Docker, Redis, AWS"
+                            class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                        >
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+                    <label class="inline-flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
+                        <input
+                            id="screen-use-ai"
+                            name="use_ai_reasoning"
+                            type="checkbox"
+                            checked
+                            class="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                        >
+                        <span>Enable conditional AI reasoning (advisory only)</span>
+                    </label>
+
+                    <button
+                        id="screen-submit-btn"
+                        type="submit"
+                        class="inline-flex items-center justify-center rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-700 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                    >
+                        Run Screening
+                    </button>
+                </div>
+
+                <div
+                    id="screen-feedback"
+                    role="status"
+                    aria-live="polite"
+                    class="hidden rounded-lg border px-3.5 py-2.5 text-sm"
+                ></div>
+            </form>
+        </section>
+    </div>
+
+    <!-- Ranked ATS Candidate Pipeline -->
+    <section aria-labelledby="pipeline-heading" class="bg-white rounded-xl border border-slate-200 shadow-sm">
+        <div class="p-5 sm:p-6 border-b border-slate-200 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+            <div class="flex items-center gap-3">
+                <h2 id="pipeline-heading" class="text-base font-semibold text-slate-900">
+                    Ranked ATS Candidate Pipeline
+                </h2>
+                <span id="candidates-total-badge" class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-700">
+                    0 candidates
+                </span>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2.5">
+                <div>
+                    <label for="filter-status" class="sr-only">Filter by status</label>
+                    <select
+                        id="filter-status"
+                        class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-700 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                    >
+                        <option value="">All Statuses</option>
+                        <option value="applied">Applied</option>
+                        <option value="screened">Screened</option>
+                        <option value="shortlisted">Shortlisted</option>
+                        <option value="interviewing">Interviewing</option>
+                        <option value="offered">Offered</option>
+                        <option value="hired">Hired</option>
+                        <option value="rejected">Rejected</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label for="sort-by" class="sr-only">Sort by</label>
+                    <select
+                        id="sort-by"
+                        class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-700 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                    >
+                        <option value="match_score" selected>Sort: Match Score</option>
+                        <option value="created_at">Sort: Date Added</option>
+                        <option value="updated_at">Sort: Last Updated</option>
+                        <option value="experience_years">Sort: Experience</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label for="sort-direction" class="sr-only">Sort direction</label>
+                    <select
+                        id="sort-direction"
+                        class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-700 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                    >
+                        <option value="true" selected>Descending</option>
+                        <option value="false">Ascending</option>
+                    </select>
+                </div>
+
+                <button
+                    id="refresh-candidates-btn"
+                    type="button"
+                    class="inline-flex items-center rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                >
+                    Refresh
+                </button>
+            </div>
+        </div>
+
+        <!-- Loading Indicator -->
+        <div id="pipeline-loading" class="hidden px-6 py-8 text-center text-sm text-slate-500">
+            Loading ATS candidate pipeline...
+        </div>
+
+        <!-- Error Banner -->
+        <div id="pipeline-error" role="alert" class="hidden m-5 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"></div>
+
+        <!-- Empty State -->
+        <div id="pipeline-empty" class="hidden px-6 py-10 text-center">
+            <p class="text-sm font-medium text-slate-700">No candidates yet — upload a resume to begin</p>
+            <p class="text-xs text-slate-500 mt-1">Uploaded PDF or DOCX resumes will appear here for screening and HR review.</p>
+        </div>
+
+        <!-- Candidate Table -->
+        <div id="candidates-table-wrapper" class="hidden overflow-x-auto">
+            <table class="min-w-full divide-y divide-slate-200 text-left text-sm">
+                <thead class="bg-slate-50 text-xs font-semibold uppercase tracking-wider text-slate-500">
+                    <tr>
+                        <th scope="col" class="px-5 py-3">Candidate</th>
+                        <th scope="col" class="px-5 py-3">Current Role &amp; Exp</th>
+                        <th scope="col" class="px-5 py-3">Top Skills</th>
+                        <th scope="col" class="px-5 py-3">Match Score</th>
+                        <th scope="col" class="px-5 py-3">Status</th>
+                        <th scope="col" class="px-5 py-3 text-right">Actions</th>
+                    </tr>
+                </thead>
+                <tbody id="candidates-tbody" class="divide-y divide-slate-200 bg-white"></tbody>
+            </table>
+        </div>
+    </section>
+
+    <!-- Candidate Detail & Advisory Scorecard Panel -->
+    <section id="candidate-detail-panel" aria-labelledby="detail-heading" class="bg-white rounded-xl border border-slate-200 shadow-sm p-5 sm:p-6">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+            <h2 id="detail-heading" class="text-base font-semibold text-slate-900">
+                Candidate Detail &amp; Advisory Scorecard
+            </h2>
+            <span class="text-xs text-slate-500">Manual HR confirmation required for all pipeline decisions</span>
+        </div>
+
+        <div id="detail-empty-state" class="rounded-lg border border-dashed border-slate-300 bg-slate-50 px-5 py-8 text-center text-sm text-slate-500">
+            Select a candidate from the ATS pipeline to inspect their extracted profile, advisory scorecard, and update status.
+        </div>
+
+        <div id="detail-loading" class="hidden py-6 text-center text-sm text-slate-500">
+            Loading candidate details...
+        </div>
+
+        <div id="detail-error" role="alert" class="hidden rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"></div>
+
+        <div id="detail-content" class="hidden space-y-6">
+            <!-- Mandatory Human Review Notice Banner -->
+            <div id="detail-advisory-banner" class="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+                <p id="detail-advisory-text" class="text-sm font-semibold text-amber-900">
+                    Human review required — AI outputs are advisory only.
+                </p>
+                <span class="text-xs font-medium text-amber-800 bg-amber-100 px-2.5 py-0.5 rounded-full">
+                    No Automated Rejection
+                </span>
+            </div>
+
+            <!-- Profile Summary & Quick Actions -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+                <div class="lg:col-span-2 rounded-lg border border-slate-200 p-4 space-y-3">
+                    <div class="flex flex-wrap items-start justify-between gap-3">
+                        <div>
+                            <h3 id="detail-name" class="text-lg font-semibold text-slate-900"></h3>
+                            <p id="detail-role" class="text-sm text-slate-600"></p>
+                            <p class="text-xs text-slate-400 mt-0.5">ID: <span id="detail-id"></span></p>
+                        </div>
+                        <span id="detail-status-pill" class="px-3 py-1 rounded-full text-xs font-semibold"></span>
+                    </div>
+
+                    <dl class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm pt-2 border-t border-slate-100">
+                        <div>
+                            <dt class="text-xs text-slate-500">Email</dt>
+                            <dd id="detail-email" class="font-medium text-slate-800 break-all"></dd>
+                        </div>
+                        <div>
+                            <dt class="text-xs text-slate-500">Phone</dt>
+                            <dd id="detail-phone" class="font-medium text-slate-800"></dd>
+                        </div>
+                        <div>
+                            <dt class="text-xs text-slate-500">Experience</dt>
+                            <dd id="detail-experience" class="font-medium text-slate-800"></dd>
+                        </div>
+                        <div>
+                            <dt class="text-xs text-slate-500">Education</dt>
+                            <dd id="detail-education" class="font-medium text-slate-800"></dd>
+                        </div>
+                    </dl>
+
+                    <div class="pt-2 border-t border-slate-100">
+                        <p class="text-xs font-medium text-slate-500 mb-1.5">Extracted Skills</p>
+                        <div id="detail-skills-list" class="flex flex-wrap gap-1.5"></div>
+                    </div>
+
+                    <div class="pt-2 flex flex-wrap gap-2">
+                        <button
+                            id="detail-prefill-screen-btn"
+                            type="button"
+                            class="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
+                        >
+                            Load into Screening Form
+                        </button>
+                        <button
+                            id="detail-prefill-replace-btn"
+                            type="button"
+                            class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                        >
+                            Replace Resume
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Manual HR Status Update Card -->
+                <div class="rounded-lg border border-slate-200 p-4 bg-slate-50/70 space-y-3">
+                    <h4 class="text-sm font-semibold text-slate-900">Human HR Status Decision</h4>
+                    <p class="text-xs text-slate-500">
+                        Explicitly advance or update the candidate stage in the ATS pipeline.
+                    </p>
+                    <form id="status-update-form" class="space-y-3">
+                        <div>
+                            <label for="detail-status-select" class="block text-xs font-medium text-slate-700 mb-1">
+                                ATS Pipeline Status
+                            </label>
+                            <select
+                                id="detail-status-select"
+                                name="status"
+                                class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                            >
+                                <option value="applied">applied</option>
+                                <option value="screened">screened</option>
+                                <option value="shortlisted">shortlisted</option>
+                                <option value="interviewing">interviewing</option>
+                                <option value="offered">offered</option>
+                                <option value="hired">hired</option>
+                                <option value="rejected">rejected</option>
+                            </select>
+                        </div>
+                        <button
+                            id="status-update-btn"
+                            type="submit"
+                            class="w-full rounded-lg bg-indigo-600 px-3.5 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                        >
+                            Update Status
+                        </button>
+                        <div
+                            id="status-update-feedback"
+                            role="status"
+                            aria-live="polite"
+                            class="hidden rounded-lg border px-3 py-2 text-xs"
+                        ></div>
+                    </form>
+                </div>
+            </div>
+
+            <!-- Advisory Scorecard Section -->
+            <div class="rounded-lg border border-slate-200 p-4 space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <h4 class="text-sm font-semibold text-slate-900">Advisory Screening Scorecard</h4>
+                    <span id="scorecard-job-title" class="text-xs font-medium text-slate-600"></span>
+                </div>
+
+                <div id="scorecard-unscreened" class="hidden rounded-lg bg-slate-50 border border-slate-200 px-4 py-3 text-sm text-slate-600">
+                    Candidate has not been screened yet. Use "Screen Candidate Against Role" to generate an advisory scorecard.
+                </div>
+
+                <div id="scorecard-metrics-wrapper" class="hidden space-y-4">
+                    <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3">
+                        <div class="rounded-lg bg-slate-50 border border-slate-200 p-3">
+                            <p class="text-[11px] font-medium text-slate-500 uppercase">Match Score</p>
+                            <p id="scorecard-match-score" class="text-lg font-bold text-slate-900 mt-0.5"></p>
+                        </div>
+                        <div class="rounded-lg bg-slate-50 border border-slate-200 p-3">
+                            <p class="text-[11px] font-medium text-slate-500 uppercase">Deterministic</p>
+                            <p id="scorecard-deterministic" class="text-lg font-semibold text-slate-800 mt-0.5"></p>
+                        </div>
+                        <div class="rounded-lg bg-slate-50 border border-slate-200 p-3">
+                            <p class="text-[11px] font-medium text-slate-500 uppercase">Skill Match</p>
+                            <p id="scorecard-similarity" class="text-lg font-semibold text-slate-800 mt-0.5"></p>
+                        </div>
+                        <div class="rounded-lg bg-slate-50 border border-slate-200 p-3">
+                            <p class="text-[11px] font-medium text-slate-500 uppercase">Exp Bonus</p>
+                            <p id="scorecard-exp-bonus" class="text-lg font-semibold text-slate-800 mt-0.5"></p>
+                        </div>
+                        <div class="rounded-lg bg-slate-50 border border-slate-200 p-3">
+                            <p class="text-[11px] font-medium text-slate-500 uppercase">Advisory Rec</p>
+                            <p id="scorecard-recommendation" class="text-sm font-semibold text-slate-900 mt-1 capitalize"></p>
+                        </div>
+                        <div class="rounded-lg bg-slate-50 border border-slate-200 p-3">
+                            <p class="text-[11px] font-medium text-slate-500 uppercase">Execution Mode</p>
+                            <p id="scorecard-execution-mode" class="text-sm font-semibold text-indigo-700 mt-1"></p>
+                        </div>
+                    </div>
+
+                    <div class="text-xs text-slate-500 flex flex-wrap gap-x-5 gap-y-1">
+                        <span>Model: <strong id="scorecard-model-used" class="text-slate-700"></strong></span>
+                        <span>Reason Code: <strong id="scorecard-reason-code" class="text-slate-700"></strong></span>
+                        <span>Screened At: <strong id="scorecard-screened-at" class="text-slate-700"></strong></span>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                            <p class="text-xs font-semibold text-emerald-700 mb-1.5">Matched Skills</p>
+                            <div id="scorecard-matched-skills" class="flex flex-wrap gap-1.5"></div>
+                        </div>
+                        <div>
+                            <p class="text-xs font-semibold text-rose-700 mb-1.5">Missing Skills</p>
+                            <div id="scorecard-missing-skills" class="flex flex-wrap gap-1.5"></div>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-slate-100">
+                        <div>
+                            <p class="text-xs font-semibold text-slate-700 mb-1.5">Advisory Strengths</p>
+                            <ul id="scorecard-strengths" class="list-disc list-inside text-sm text-slate-700 space-y-1"></ul>
+                        </div>
+                        <div>
+                            <p class="text-xs font-semibold text-slate-700 mb-1.5">Advisory Red Flags / Gaps</p>
+                            <ul id="scorecard-red-flags" class="list-disc list-inside text-sm text-slate-700 space-y-1"></ul>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Resume Metadata & Safe Text Preview -->
+            <div class="rounded-lg border border-slate-200 p-4 space-y-3">
+                <h4 class="text-sm font-semibold text-slate-900">Uploaded Resume Metadata &amp; Text Preview</h4>
+                <div id="detail-resume-empty" class="hidden text-sm text-slate-500">
+                    No active resume attached to this candidate.
+                </div>
+                <div id="detail-resume-meta" class="hidden space-y-3">
+                    <div class="grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs bg-slate-50 rounded-lg p-3 border border-slate-200">
+                        <div>
+                            <span class="text-slate-500 block">Filename</span>
+                            <span id="resume-file-name" class="font-medium text-slate-800 break-all"></span>
+                        </div>
+                        <div>
+                            <span class="text-slate-500 block">File Size</span>
+                            <span id="resume-file-size" class="font-medium text-slate-800"></span>
+                        </div>
+                        <div>
+                            <span class="text-slate-500 block">MIME Type</span>
+                            <span id="resume-mime-type" class="font-medium text-slate-800 break-all"></span>
+                        </div>
+                        <div>
+                            <span class="text-slate-500 block">SHA-256 Hash</span>
+                            <span id="resume-hash" class="font-mono font-medium text-slate-800 break-all"></span>
+                        </div>
+                    </div>
+                    <div>
+                        <p class="text-xs font-medium text-slate-500 mb-1">Extracted Resume Preview (sanitized text)</p>
+                        <pre id="detail-resume-preview" class="rounded-lg bg-slate-900 text-slate-100 p-3 text-xs overflow-x-auto whitespace-pre-wrap max-h-52"></pre>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/candidates.js" defer></script>
+{% endblock %}

@@ -1,0 +1,395 @@
+{% extends "base.html" %}
+
+{% block title %}HR Policy Chatbot &amp; Documents — TalentForge AI{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+    <!-- Top Row: Policy Document Upload & Grounded Policy Chatbot -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Policy Document Upload Card (5 cols) -->
+        <section aria-labelledby="policy-upload-heading" class="lg:col-span-5 bg-white rounded-xl border border-slate-200 shadow-sm p-5 sm:p-6">
+            <div class="flex items-start justify-between gap-3 mb-4">
+                <div>
+                    <h2 id="policy-upload-heading" class="text-base font-semibold text-slate-900">
+                        Upload Policy Document
+                    </h2>
+                    <p class="text-xs text-slate-500 mt-0.5">
+                        PDF or DOCX (max 10 MB). Parsed, chunked, and embedded in pgvector on upload.
+                    </p>
+                </div>
+                <span class="px-2.5 py-1 rounded-md text-xs font-medium bg-indigo-50 text-indigo-700 border border-indigo-100">
+                    RAG Ingestion
+                </span>
+            </div>
+
+            <form id="policy-upload-form" class="space-y-4">
+                <div>
+                    <label for="policy-file-input" class="block text-sm font-medium text-slate-700 mb-1">
+                        Policy File (.pdf or .docx) *
+                    </label>
+                    <input
+                        id="policy-file-input"
+                        name="file"
+                        type="file"
+                        accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                        required
+                        class="block w-full text-sm text-slate-700 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-medium file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 border border-slate-300 rounded-lg cursor-pointer bg-slate-50"
+                    >
+                </div>
+
+                <div>
+                    <label for="policy-category-input" class="block text-sm font-medium text-slate-700 mb-1">
+                        Category <span class="text-xs font-normal text-slate-400">(optional)</span>
+                    </label>
+                    <select
+                        id="policy-category-input"
+                        name="category"
+                        class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                    >
+                        <option value="">General / Uncategorized</option>
+                        <option value="Leave &amp; Time Off">Leave &amp; Time Off</option>
+                        <option value="Benefits &amp; Compensation">Benefits &amp; Compensation</option>
+                        <option value="Code of Conduct">Code of Conduct</option>
+                        <option value="Remote Work &amp; IT">Remote Work &amp; IT</option>
+                        <option value="Compliance &amp; Safety">Compliance &amp; Safety</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label for="policy-description-input" class="block text-sm font-medium text-slate-700 mb-1">
+                        Description <span class="text-xs font-normal text-slate-400">(optional)</span>
+                    </label>
+                    <input
+                        id="policy-description-input"
+                        name="description"
+                        type="text"
+                        maxlength="500"
+                        placeholder="e.g., 2026 Employee Leave &amp; PTO Handbook"
+                        class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                    >
+                </div>
+
+                <div id="policy-upload-progress" class="hidden rounded-lg border border-indigo-200 bg-indigo-50 px-3.5 py-2.5 text-xs text-indigo-800">
+                    <div class="flex items-center gap-2 font-medium">
+                        <span class="inline-block h-2.5 w-2.5 rounded-full bg-indigo-600 animate-pulse" aria-hidden="true"></span>
+                        <span>Validating, chunking, and indexing policy document...</span>
+                    </div>
+                </div>
+
+                <div class="flex items-center justify-end pt-1">
+                    <button
+                        id="policy-upload-btn"
+                        type="submit"
+                        class="inline-flex items-center justify-center rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                    >
+                        Upload &amp; Index Policy
+                    </button>
+                </div>
+
+                <div
+                    id="policy-upload-feedback"
+                    role="status"
+                    aria-live="polite"
+                    class="hidden rounded-lg border px-3.5 py-2.5 text-sm"
+                ></div>
+            </form>
+        </section>
+
+        <!-- Grounded HR Policy Chatbot Card (7 cols) -->
+        <section aria-labelledby="policy-chat-heading" class="lg:col-span-7 bg-white rounded-xl border border-slate-200 shadow-sm p-5 sm:p-6 flex flex-col">
+            <div class="flex flex-wrap items-start justify-between gap-3 mb-4">
+                <div>
+                    <h2 id="policy-chat-heading" class="text-base font-semibold text-slate-900">
+                        HR Policy Assistant (Grounded RAG)
+                    </h2>
+                    <p class="text-xs text-slate-500 mt-0.5">
+                        Answers strictly from indexed company policies with verified citations.
+                    </p>
+                </div>
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium bg-amber-50 text-amber-800 border border-amber-200">
+                    Human review required
+                </span>
+            </div>
+
+            <form id="policy-chat-form" class="space-y-3.5">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label for="chat-category-filter" class="block text-xs font-medium text-slate-700 mb-1">
+                            Filter by Category <span class="text-slate-400">(optional)</span>
+                        </label>
+                        <select
+                            id="chat-category-filter"
+                            name="category"
+                            class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                        >
+                            <option value="">All Categories</option>
+                            <option value="Leave &amp; Time Off">Leave &amp; Time Off</option>
+                            <option value="Benefits &amp; Compensation">Benefits &amp; Compensation</option>
+                            <option value="Code of Conduct">Code of Conduct</option>
+                            <option value="Remote Work &amp; IT">Remote Work &amp; IT</option>
+                            <option value="Compliance &amp; Safety">Compliance &amp; Safety</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="chat-document-filter" class="block text-xs font-medium text-slate-700 mb-1">
+                            Scope to Document <span class="text-slate-400">(optional)</span>
+                        </label>
+                        <select
+                            id="chat-document-filter"
+                            name="document_id"
+                            class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                        >
+                            <option value="">All Indexed Documents</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div>
+                    <div class="flex items-center justify-between mb-1">
+                        <label for="chat-query-input" class="block text-sm font-medium text-slate-700">
+                            Policy Question *
+                        </label>
+                        <span id="chat-char-count" class="text-xs text-slate-400">0 / 1000</span>
+                    </div>
+                    <textarea
+                        id="chat-query-input"
+                        name="query"
+                        rows="3"
+                        minlength="1"
+                        maxlength="1000"
+                        required
+                        placeholder="e.g., How many days of paid annual leave do full-time employees receive?"
+                        class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                    ></textarea>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <label class="inline-flex items-center gap-2 text-xs text-slate-600 cursor-pointer select-none">
+                        <input
+                            id="chat-bypass-cache"
+                            name="bypass_cache"
+                            type="checkbox"
+                            class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                        >
+                        <span>Bypass response cache (force fresh retrieval)</span>
+                    </label>
+                    <button
+                        id="chat-submit-btn"
+                        type="submit"
+                        class="inline-flex items-center justify-center rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                    >
+                        Ask Policy Assistant
+                    </button>
+                </div>
+
+                <div id="chat-loading" class="hidden rounded-lg border border-indigo-200 bg-indigo-50 px-3.5 py-2.5 text-xs text-indigo-800">
+                    <div class="flex items-center gap-2 font-medium">
+                        <span class="inline-block h-2.5 w-2.5 rounded-full bg-indigo-600 animate-pulse" aria-hidden="true"></span>
+                        <span>Searching policy chunks and generating grounded response...</span>
+                    </div>
+                </div>
+
+                <div
+                    id="chat-feedback"
+                    role="status"
+                    aria-live="polite"
+                    class="hidden rounded-lg border px-3.5 py-2.5 text-sm"
+                ></div>
+            </form>
+
+            <!-- Chat Response Thread -->
+            <div class="mt-5 pt-4 border-t border-slate-200 flex-1">
+                <div class="flex items-center justify-between mb-3">
+                    <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                        Policy Q&amp;A Responses
+                    </h3>
+                    <span class="text-[11px] text-slate-400">
+                        Advisory only — verify citations with HR
+                    </span>
+                </div>
+
+                <div id="chat-empty" class="rounded-lg border border-dashed border-slate-300 bg-slate-50 p-6 text-center text-xs text-slate-500">
+                    No policy questions asked in this session yet. Upload a policy document or ask a question above.
+                </div>
+
+                <div id="chat-thread" class="space-y-4"></div>
+            </div>
+        </section>
+    </div>
+
+    <!-- Policy Documents Library & Chunk Detail Drawer -->
+    <section aria-labelledby="docs-library-heading" class="bg-white rounded-xl border border-slate-200 shadow-sm p-5 sm:p-6">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
+            <div class="flex items-center gap-2.5">
+                <h2 id="docs-library-heading" class="text-base font-semibold text-slate-900">
+                    Policy Documents Library
+                </h2>
+                <span id="docs-total-badge" class="px-2 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700">
+                    0
+                </span>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+                <select
+                    id="doc-filter-category"
+                    aria-label="Filter documents by category"
+                    class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-700 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                >
+                    <option value="">All Categories</option>
+                    <option value="Leave &amp; Time Off">Leave &amp; Time Off</option>
+                    <option value="Benefits &amp; Compensation">Benefits &amp; Compensation</option>
+                    <option value="Code of Conduct">Code of Conduct</option>
+                    <option value="Remote Work &amp; IT">Remote Work &amp; IT</option>
+                    <option value="Compliance &amp; Safety">Compliance &amp; Safety</option>
+                </select>
+                <select
+                    id="doc-filter-status"
+                    aria-label="Filter documents by status"
+                    class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-700 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                >
+                    <option value="">All Statuses</option>
+                    <option value="indexed">Indexed</option>
+                    <option value="uploaded">Uploaded</option>
+                    <option value="failed">Failed</option>
+                </select>
+                <button
+                    id="refresh-docs-btn"
+                    type="button"
+                    class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                >
+                    Refresh
+                </button>
+            </div>
+        </div>
+
+        <div
+            id="docs-feedback"
+            role="status"
+            aria-live="polite"
+            class="hidden mb-4 rounded-lg border px-3.5 py-2.5 text-sm"
+        ></div>
+
+        <!-- Inline Delete Confirmation Panel -->
+        <div
+            id="delete-confirm-panel"
+            role="alertdialog"
+            aria-labelledby="delete-confirm-title"
+            class="hidden mb-4 rounded-lg border border-rose-200 bg-rose-50 p-4"
+        >
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <div>
+                    <h3 id="delete-confirm-title" class="text-sm font-semibold text-rose-900">
+                        Confirm Policy Document Deletion
+                    </h3>
+                    <p class="text-xs text-rose-700 mt-0.5">
+                        Soft-delete <span id="delete-confirm-name" class="font-semibold"></span> and remove its chunks from RAG retrieval?
+                    </p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button
+                        id="delete-cancel-btn"
+                        type="button"
+                        class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                    >
+                        Cancel
+                    </button>
+                    <button
+                        id="delete-confirm-btn"
+                        type="button"
+                        class="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
+                    >
+                        Confirm Delete
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <div id="docs-loading" class="hidden py-6 text-center text-xs text-slate-500">
+            Loading policy documents...
+        </div>
+
+        <div id="docs-empty" class="hidden rounded-lg border border-dashed border-slate-300 bg-slate-50 p-8 text-center text-xs text-slate-500">
+            No policy documents found for the current filter. Upload a PDF or DOCX policy document above to get started.
+        </div>
+
+        <div id="policy-docs-table-wrapper" class="hidden overflow-x-auto">
+            <table class="min-w-full divide-y divide-slate-200 text-sm">
+                <thead class="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">
+                    <tr>
+                        <th scope="col" class="px-4 py-3">Document</th>
+                        <th scope="col" class="px-4 py-3">Category</th>
+                        <th scope="col" class="px-4 py-3">Status</th>
+                        <th scope="col" class="px-4 py-3">Chunks</th>
+                        <th scope="col" class="px-4 py-3">Size</th>
+                        <th scope="col" class="px-4 py-3">Updated</th>
+                        <th scope="col" class="px-4 py-3 text-right">Actions</th>
+                    </tr>
+                </thead>
+                <tbody id="policy-docs-tbody" class="divide-y divide-slate-200 bg-white"></tbody>
+            </table>
+        </div>
+
+        <!-- Document Detail & Indexed Chunks Inspector -->
+        <div id="doc-detail-panel" class="hidden mt-5 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:p-5">
+            <div class="flex items-start justify-between gap-3 mb-3">
+                <div>
+                    <h3 id="doc-detail-title" class="text-sm font-semibold text-slate-900">
+                        Document Chunks
+                    </h3>
+                    <p id="doc-detail-meta" class="text-xs text-slate-500 mt-0.5"></p>
+                </div>
+                <button
+                    id="doc-detail-close-btn"
+                    type="button"
+                    class="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100"
+                >
+                    Close
+                </button>
+            </div>
+            <div id="doc-detail-chunks" class="space-y-2.5 max-h-80 overflow-y-auto pr-1"></div>
+        </div>
+    </section>
+
+    <!-- Unanswered Questions for HR Compliance Review -->
+    <section aria-labelledby="unanswered-heading" class="bg-white rounded-xl border border-slate-200 shadow-sm p-5 sm:p-6">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
+            <div class="flex items-center gap-2.5">
+                <h2 id="unanswered-heading" class="text-base font-semibold text-slate-900">
+                    Unanswered Questions — HR Review Queue
+                </h2>
+                <span id="unanswered-total-badge" class="px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+                    0
+                </span>
+            </div>
+            <button
+                id="refresh-unanswered-btn"
+                type="button"
+                class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 self-start sm:self-auto"
+            >
+                Refresh Queue
+            </button>
+        </div>
+
+        <div
+            id="unanswered-feedback"
+            role="status"
+            aria-live="polite"
+            class="hidden mb-4 rounded-lg border px-3.5 py-2.5 text-sm"
+        ></div>
+
+        <div id="unanswered-loading" class="hidden py-4 text-center text-xs text-slate-500">
+            Loading unanswered questions...
+        </div>
+
+        <div id="unanswered-empty" class="hidden rounded-lg border border-dashed border-slate-300 bg-slate-50 p-6 text-center text-xs text-slate-500">
+            No unanswered policy questions logged for HR review.
+        </div>
+
+        <ul id="unanswered-list" class="divide-y divide-slate-200"></ul>
+    </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/policy_chat.js" defer></script>
+{% endblock %}

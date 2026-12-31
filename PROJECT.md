@@ -8,11 +8,11 @@
 
 ## Project Status
 
-**Current Phase:** Phase 4 — RAG Infrastructure & Provider-Neutral Interface (Completed & Release-Gated)
+**Current Phase:** Phase 5 — Core HR Modules **Completed ✅ (8/8: Subphases 5.1–5.8)** | Next Recommended: Phase 6 — Dashboard & Analytics (Pending)
 **Architecture:** Completed
-**Coding:** Phases 1–4 Completed (631/631 Tests Passing Offline, All 4 Matrix Rows Verified)
-**Authentication:** Deferred until after all 8 core modules work
-**Deployment:** Render + Neon
+**Coding:** Phases 1–5 Completed (8/8 Core HR Modules); Phase 8 Offline QA for Phases 1–5 previously reported (`2026-12-18`; canonical `phase_8_*.md` report files are missing on disk — unresolved evidence gap, full-scope Phase 8 QA recommended after Phases 6, 7, 10 & Module Controls). Strict NVIDIA-Only 4-Role Live & Headed-Browser Verification (`2026-12-27`): `small` (`nvidia/nemotron-3-nano-omni-30b-a3b-reasoning`, `LIVE PASS`), `large` (`nvidia/nemotron-3.5-lightning-30b-a3b`, `LIVE PASS`), & `advanced` (`nvidia/nemotron-3.5-super-vl-120b-a12b`, `LIVE PASS`) verified via `AIEngine`/`ModelRouter`, `AICache`, and `9/9` visible headed Chrome workflows against `talentforge_test`. Embedding (`nvidia/nemotron-3.5-embed-1b`, 2048-dim, Alembic `0008 (head)`) is **`BLOCKED` for hosted inference** (NOT officially retired/deprecated; `2026-12-28` recovery check found zero free hosted NVIDIA embedding endpoints and no approved free remote NVIDIA GPU host; downloadable models exist, hosted endpoints unavailable -> Policy RAG upload & chat fail closed `503` with `0` retries). Cloud Render + Neon deployment **`NOT VERIFIED` / Pending Phase 9**; Phase 6, 7, 9, 10 NOT Started.
+**Authentication:** Deferred to Phase 10 (prerequisite for future Owner-Only Module Availability Controls)
+**Deployment:** Render (Web Service) + Neon (PostgreSQL + pgvector) — owner-selected target, Phase 9 Pending (not yet deployed; Vercel previously considered and revoked)
 
 ---
 
@@ -61,20 +61,20 @@ Shared features:
 - ORM: SQLAlchemy 2.x
 - Migrations: Alembic
 - Validation: Pydantic v2
-- AI: Provider-Neutral AI Engine (OpenAI-compatible, Groq, Together, Ollama; NVIDIA NIM optional)
+- AI: NVIDIA NIM (exclusive active inference provider behind Provider-Neutral AI Engine; OpenAI-compatible adapters preserved)
 - ML/Data: Pandas, NumPy, Scikit-learn
-- Deployment: Render + Neon
+- Deployment: Render (Web Service) + Neon (PostgreSQL + pgvector) — Phase 9 Pending *(Vercel previously considered and revoked)*
 
 Do not use Streamlit, Flask, SQLite production, Next.js, or React for V1.
 
 ---
 
-## AI Models (Capability-Based Routing)
+## AI Models (Capability-Based Routing — Strictly `nvidia/*`)
 
-- Small: `meta/llama-3.2-11b-vision-instruct` (simple HR chat, JDs, onboarding, interview questions)
-- Large: `openai/gpt-oss-20b` (resume analysis, policy reasoning, performance reviews)
-- Advanced: `nvidia/nemotron-3-super-120b-a12b` (workforce analysis, multi-step insights)
-- Embedding: `nvidia/nemotron-3-embed-1b` (2048-dim with Alembic migration 0008)
+- Small: `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning` (`LIVE PASS` `2026-12-27` — simple HR chat, JDs, onboarding, interview kits; replaced `poolside/laguna-xs-2.1` for strict NVIDIA-only compliance; `OpenAICompatibleAdapter` sends `chat_template_kwargs={"enable_thinking": False}` by default)
+- Large: `nvidia/nemotron-3.5-lightning-30b-a3b` (`LIVE PASS` `2026-12-27` — resume analysis, policy reasoning, performance reviews, retention strategy, learning paths)
+- Advanced: `nvidia/nemotron-3.5-super-vl-120b-a12b` (`LIVE PASS` `2026-12-27` — workforce analysis, multi-step insights)
+- Embedding: `nvidia/nemotron-3.5-embed-1b` (2048-dim with Alembic `0008 (head)`; **`BLOCKED` for hosted inference** — not officially deprecated/retired; `2026-12-28` check found zero free hosted NVIDIA embedding endpoints and no approved free remote NVIDIA GPU host; downloadable models exist, hosted endpoints return NVCF `400 DEGRADED` -> fail-closed `503` with `0` retries; self-hosted NIM `NOT FEASIBLE` on Apple M2 macOS)
 
 All AI calls must go through `AIEngine` and `ModelRouter` — zero direct vendor imports in feature modules.
 
@@ -138,19 +138,22 @@ After every roadmap phase:
 
 ---
 
-## Current Roadmap
+## Current Roadmap (Official Phase Numbers Preserved)
 
-- Phase 0 — Architecture & Planning: Completed
-- Phase 1 — Project Foundation: Completed
-- Phase 2 — Database & Multi-Tenant Foundation: Completed
-- Phase 3 — AI Infrastructure: Completed
-- Phase 4 — RAG Infrastructure: Completed (8/8 Subphases Complete)
-- Phase 5 — Core HR Modules: Pending
-- Phase 6 — Dashboard & Analytics: Pending
-- Phase 7 — Reports & Export System: Pending
-- Phase 8 — Testing & QA: Pending
-- Phase 9 — Deployment: Pending
-- Phase 10 — Authentication & RBAC Post-V1: Future
+- Phase 0 — Architecture & Planning: **Completed**
+- Phase 1 — Project Foundation: **Completed**
+- Phase 2 — Database & Multi-Tenant Foundation: **Completed**
+- Phase 3 — AI Infrastructure: **Completed**
+- Phase 4 — RAG Infrastructure: **Completed** (9/9 Subphases Complete; live RAG embedding currently `BLOCKED` externally)
+- Phase 5 — Core HR Modules: **Completed ✅** (8/8 Subphases Complete — Subphases 5.1–5.8 Complete)
+- Phase 6 — Dashboard & Analytics: **Pending**
+- Phase 7 — Reports & Export System: **Pending**
+- Phase 8 — Testing & QA: **Pending** (Full-scope QA covering Phases 6, 7, 10 & Module Controls; prior Phases 1–5 offline QA reported `2026-12-18`, canonical `phase_8_*.md` reports missing on disk)
+- Phase 9 — Deployment (Render + Neon): **Pending** *(Vercel previously considered and revoked)*
+- Phase 10 — Authentication & RBAC Post-V1: **Pending / Future** (prerequisite for Owner-Only Module Availability Controls)
+- Future Requirement — Owner-Only Module Availability Controls: **Proposed / Recommended** (follow-on after Phase 10 Auth/RBAC; no official Phase 11 invented)
+
+> **Recommended Execution Order:** Doc Sync → Owner GitHub Push → Phase 6 → Phase 7 → Phase 10 → Owner-Only Module Controls → Phase 8 (Full QA) → Phase 9 (Render + Neon). See [docs/14_ROADMAP.md](docs/14_ROADMAP.md).
 
 ---
 

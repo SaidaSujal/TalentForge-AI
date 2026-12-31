@@ -181,14 +181,15 @@ class InsufficientEvidenceError(RetrievalError):
 
 
 class InvalidVectorDimensionError(RetrievalError):
-    """Raised when query vector dimension does not match pgvector requirement (1024)."""
+    """Raised when query vector dimension does not match configured pgvector dimensions."""
 
     def __init__(
         self,
-        message: str = "Query vector dimension must be exactly 1024.",
+        message: str = "Query vector dimension does not match configured dimensions.",
         user_message: str = "Vector retrieval configuration error.",
     ) -> None:
         super().__init__(message=message, user_message=user_message)
+        self.status_code = 400
 
 
 class CitationProvenanceError(RetrievalError):
